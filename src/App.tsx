@@ -109,22 +109,46 @@ export default function App() {
     });
   }, [fetchSession, loadLiveProfile]);
 
-  // Listen for Bungie OAuth2 popup completion
+  // Listen for Bungie OAuth2 popup completion via postMessage OR BroadcastChannel (COOP-safe)
   useEffect(() => {
+    const onAuthSuccess = () => {
+      setOauthSetupMissing(null);
+      fetchSession().then((sess) => {
+        if (sess?.authenticated) {
+          loadLiveProfile();
+        }
+      });
+    };
+
     const handleMessage = (event: MessageEvent) => {
       const origin = event.origin;
       if (!origin.endsWith('.run.app') && !origin.includes('localhost') && origin !== window.location.origin) {
         return;
       }
       if (event.data?.type === 'OAUTH_AUTH_SUCCESS') {
-        setOauthSetupMissing(null);
-        fetchSession().then(() => loadLiveProfile());
+        onAuthSuccess();
       } else if (event.data?.type === 'OAUTH_AUTH_ERROR') {
         setErrorMessage(event.data?.error || 'Bungie.net authorization was cancelled or failed.');
       }
     };
     window.addEventListener('message', handleMessage);
-    return () => window.removeEventListener('message', handleMessage);
+
+    let bc: BroadcastChannel | null = null;
+    if (typeof BroadcastChannel !== 'undefined') {
+      bc = new BroadcastChannel('vvc_oauth');
+      bc.onmessage = (event: MessageEvent) => {
+        if (event.data?.type === 'OAUTH_AUTH_SUCCESS') {
+          onAuthSuccess();
+        } else if (event.data?.type === 'OAUTH_AUTH_ERROR') {
+          setErrorMessage(event.data?.error || 'Bungie.net authorization was cancelled or failed.');
+        }
+      };
+    }
+
+    return () => {
+      window.removeEventListener('message', handleMessage);
+      bc?.close();
+    };
   }, [fetchSession, loadLiveProfile]);
 
   const handleConnectBungie = async () => {
@@ -146,7 +170,30 @@ export default function App() {
       const popup = window.open(data.url, 'bungie_oauth_popup', 'width=640,height=740');
       if (!popup) {
         setErrorMessage('Popup blocked by your browser. Please allow popups for this site to connect Bungie.net.');
+        return;
       }
+
+      // Fallback poll in case Cross-Origin-Opener-Policy severs window.opener
+      const pollTimer = window.setInterval(async () => {
+        if (popup.closed) {
+          window.clearInterval(pollTimer);
+        }
+        const sess = await fetchSession();
+        if (sess?.authenticated) {
+          window.clearInterval(pollTimer);
+          if (!popup.closed) {
+            try {
+              popup.close();
+            } catch {
+              // Ignore if blocked
+            }
+          }
+          loadLiveProfile();
+        }
+      }, 1500);
+
+      // Stop polling after 3 minutes max
+      window.setTimeout(() => window.clearInterval(pollTimer), 180_000);
     } catch {
       setErrorMessage('Could not start Bungie.net OAuth flow.');
     }

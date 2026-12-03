@@ -48,7 +48,11 @@ function isBungieConfigured(): boolean {
 }
 
 function getCallbackUrl(): string {
-  const base = (process.env.APP_URL || `http://localhost:${PORT}`).replace(/\/+$/, '');
+  const base = (
+    process.env.APP_URL ||
+    process.env.RENDER_EXTERNAL_URL ||
+    `http://localhost:${PORT}`
+  ).replace(/\/+$/, '');
   return `${base}/api/auth/callback`;
 }
 
@@ -145,19 +149,46 @@ async function startServer() {
 
     const cookieState = getAndClearOAuthStateCookie(req, res);
 
-    if (oauthError) {
-      res.status(400).send(`
+    const sendPopupResultHtml = (payload: { type: 'OAUTH_AUTH_SUCCESS' } | { type: 'OAUTH_AUTH_ERROR'; error: string }, status = 200, message: string) => {
+      res.status(status).send(`
         <!doctype html>
-        <html><body style="background:#0B0E14;color:#E6EBF5;font-family:sans-serif;padding:2rem;">
-          <script>
-            if (window.opener) {
-              window.opener.postMessage({ type: 'OAUTH_AUTH_ERROR', error: ${JSON.stringify(oauthError)} }, '*');
-              window.close();
-            }
-          </script>
-          <p>Authorization declined or failed. You can close this window.</p>
-        </body></html>
+        <html>
+          <body style="background:#0B0E14;color:#E6EBF5;font-family:sans-serif;padding:2rem;line-height:1.5;">
+            <script>
+              (function () {
+                var payload = ${JSON.stringify(payload)};
+                try {
+                  if (typeof BroadcastChannel !== 'undefined') {
+                    var bc = new BroadcastChannel('vvc_oauth');
+                    bc.postMessage(payload);
+                    bc.close();
+                  }
+                } catch (e) {}
+                try {
+                  if (window.opener) {
+                    window.opener.postMessage(payload, '*');
+                  }
+                } catch (e) {}
+                try {
+                  window.close();
+                } catch (e) {}
+              })();
+            </script>
+            <p>${message}</p>
+            <button onclick="window.close()" style="margin-top:1rem;padding:0.5rem 1rem;background:#38BDF8;color:#0B0E14;border:none;border-radius:6px;font-weight:600;cursor:pointer;">
+              Close Window
+            </button>
+          </body>
+        </html>
       `);
+    };
+
+    if (oauthError) {
+      sendPopupResultHtml(
+        { type: 'OAUTH_AUTH_ERROR', error: oauthError },
+        400,
+        'Authorization declined or failed. You can close this window and return to Vanguard Vault Coach.'
+      );
       return;
     }
 
@@ -175,59 +206,45 @@ async function startServer() {
     }
 
     if (!code || !stateValid) {
-      res.status(400).send(`
-        <!doctype html>
-        <html><body style="background:#0B0E14;color:#E6EBF5;font-family:sans-serif;padding:2rem;">
-          <script>
-            if (window.opener) {
-              window.opener.postMessage({ type: 'OAUTH_AUTH_ERROR', error: 'Invalid or expired OAuth state.' }, '*');
-              window.close();
-            }
-          </script>
-          <p>Invalid or expired OAuth state. Please try connecting again.</p>
-        </body></html>
-      `);
+      sendPopupResultHtml(
+        { type: 'OAUTH_AUTH_ERROR', error: 'Invalid or expired OAuth state.' },
+        400,
+        'Invalid or expired OAuth state. Please close this window and try connecting again.'
+      );
       return;
     }
 
     try {
       const session = await exchangeBungieCode(code);
       setSessionCookie(res, session);
-
-      res.send(`
-        <!doctype html>
-        <html>
-          <body style="background:#0B0E14;color:#E6EBF5;font-family:sans-serif;padding:2rem;">
-            <script>
-              if (window.opener) {
-                window.opener.postMessage({ type: 'OAUTH_AUTH_SUCCESS' }, '*');
-                window.close();
-              } else {
-                window.location.href = '/';
-              }
-            </script>
-            <p>Bungie.net authorization successful. Returning to Vanguard Vault Coach...</p>
-          </body>
-        </html>
-      `);
+      sendPopupResultHtml(
+        { type: 'OAUTH_AUTH_SUCCESS' },
+        200,
+        'Bungie.net authorization successful. You can close this window and return to Vanguard Vault Coach.'
+      );
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'OAuth exchange failed';
-      res.status(500).send(`
-        <!doctype html>
-        <html><body style="background:#0B0E14;color:#E6EBF5;font-family:sans-serif;padding:2rem;">
-          <script>
-            if (window.opener) {
-              window.opener.postMessage({ type: 'OAUTH_AUTH_ERROR', error: ${JSON.stringify(msg)} }, '*');
-              window.close();
-            }
-          </script>
-          <p>Authentication failed. Please close this window and retry.</p>
-        </body></html>
-      `);
+      sendPopupResultHtml(
+        { type: 'OAUTH_AUTH_ERROR', error: msg },
+        500,
+        'Authentication failed. Please close this window and retry.'
+      );
     }
   };
 
   app.get(['/api/auth/callback', '/api/auth/callback/'], handleOAuthCallback);
+
+  // Fallback if Bungie Developer Portal Redirect URL was registered as root "/" without "/api/auth/callback"
+  app.get('/', (req, res, next) => {
+    if (
+      (typeof req.query.code === 'string' && typeof req.query.state === 'string') ||
+      typeof req.query.error === 'string'
+    ) {
+      void handleOAuthCallback(req, res);
+      return;
+    }
+    next();
+  });
 
   app.get('/api/auth/session', async (req, res) => {
     const session = await getValidSession(req, res);

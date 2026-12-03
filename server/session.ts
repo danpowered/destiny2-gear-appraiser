@@ -69,7 +69,7 @@ export function parseCookies(req: Request): Record<string, string> {
 
 function buildCookieHeader(name: string, value: string, maxAgeSeconds: number): string {
   const encoded = encodeURIComponent(value);
-  return `${name}=${encoded}; Path=/; Max-Age=${maxAgeSeconds}; HttpOnly; Secure; SameSite=None; Partitioned`;
+  return `${name}=${encoded}; Path=/; Max-Age=${maxAgeSeconds}; HttpOnly; Secure; SameSite=None`;
 }
 
 export function setSessionCookie(res: Response, session: BungieSession): void {
