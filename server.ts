@@ -10,6 +10,7 @@ import {
   refreshBungieToken,
   setBungieItemLockState,
 } from './server/bungie.ts';
+import { addLog, getLogs, getMemoryStats } from './server/logger.ts';
 import { getManifestBundle, getManifestStatus } from './server/manifest.ts';
 import {
   clearSessionCookie,
@@ -276,10 +277,25 @@ async function startServer() {
     }
   });
 
+  // Sanitized API diagnostics & log viewer route
+  app.get('/api/diagnostics', async (req, res) => {
+    const session = await getValidSession(req, res);
+    const manifest = await getManifestStatus();
+    res.json({
+      logs: getLogs(),
+      manifest,
+      memory: getMemoryStats(),
+      uptimeSeconds: Math.round(process.uptime()),
+      bungieConfigured: isBungieConfigured(),
+      authenticated: Boolean(session),
+    });
+  });
+
   // Live Destiny 2 Profile & Inventory route
   app.get('/api/destiny/profile', async (req, res) => {
     const session = await getValidSession(req, res);
     if (!session) {
+      addLog('warn', 'BungieAPI', 'Profile sync requested without active session');
       res.status(401).json({ error: 'Not authenticated with Bungie.net.' });
       return;
     }
@@ -289,6 +305,7 @@ async function startServer() {
       res.json(profile);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to load Destiny 2 profile.';
+      addLog('error', 'BungieAPI', 'Profile sync failed', { detail: message });
       res.status(500).json({ error: message });
     }
   });
@@ -349,9 +366,22 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Vanguard Vault Coach server listening on http://0.0.0.0:${PORT}`);
+    addLog('info', 'Server', `Vanguard Vault Coach listening on port ${PORT}`);
+    if (isBungieConfigured()) {
+      setTimeout(() => {
+        getManifestBundle(false).catch(() => {
+          // Logged inside getManifestBundle
+        });
+      }, 2500);
+    }
   });
 }
+
+process.on('unhandledRejection', (reason) => {
+  addLog('error', 'Server', 'Unhandled promise rejection', {
+    detail: reason instanceof Error ? reason.message : String(reason),
+  });
+});
 
 startServer().catch((err) => {
   console.error('Failed to start server:', err);

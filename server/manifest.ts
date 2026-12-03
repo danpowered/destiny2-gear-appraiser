@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { addLog, getMemoryStats } from './logger.ts';
 
 export interface CompactItemDef {
   hash: string;
@@ -76,11 +77,172 @@ function getBungieHeaders(): Record<string, string> {
 async function fetchJson<T>(url: string, withApiKey = false): Promise<T> {
   const res = await fetch(url, {
     headers: withApiKey ? getBungieHeaders() : { Accept: 'application/json' },
+    signal: AbortSignal.timeout(30_000),
   });
   if (!res.ok) {
     throw new Error(`Bungie Manifest request failed (${res.status}) for ${url}`);
   }
   return (await res.json()) as T;
+}
+
+/**
+ * Streams DestinyInventoryItemDefinition one entry at a time from the HTTP body
+ * so Render's 512MB free tier never allocates a 130MB string + 400MB V8 tree at once.
+ */
+async function streamCompactInventoryItems(url: string): Promise<Record<string, CompactItemDef>> {
+  const res = await fetch(url, {
+    headers: { Accept: 'application/json' },
+    signal: AbortSignal.timeout(60_000),
+  });
+  if (!res.ok || !res.body) {
+    throw new Error(`Bungie InventoryItemDefinition stream failed (${res.status})`);
+  }
+
+  const items: Record<string, CompactItemDef> = {};
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder('utf-8');
+
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  let readingKey = false;
+  let expectColon = false;
+  let currentKey = '';
+  let valueChunks: string[] = [];
+
+  const flushEntry = (key: string, jsonText: string) => {
+    try {
+      const def = JSON.parse(jsonText) as any;
+      if (!def) return;
+      const itemType = Number(def.itemType ?? 0);
+      const isPlug = Boolean(def.plug?.plugCategoryIdentifier);
+      if (itemType !== 2 && itemType !== 3 && !isPlug) return;
+
+      items[key] = {
+        hash: key,
+        name: def.displayProperties?.name ?? 'Unknown Item',
+        description: def.displayProperties?.description ?? '',
+        icon: def.displayProperties?.icon,
+        itemType,
+        itemSubType: Number(def.itemSubType ?? 0),
+        itemTypeDisplayName: def.itemTypeDisplayName ?? '',
+        classType: Number(def.classType ?? 3),
+        tierType: Number(def.inventory?.tierType ?? 0),
+        bucketTypeHash: def.inventory?.bucketTypeHash,
+        equipableItemSetHash: def.equipableItemSetHash,
+        defaultDamageType: def.defaultDamageType,
+        ammoType: def.equippingBlock?.ammoType,
+        plugCategoryIdentifier: def.plug?.plugCategoryIdentifier,
+        socketCategories: def.sockets?.socketCategories?.map((sc: any) => ({
+          socketCategoryHash: sc.socketCategoryHash,
+          socketIndexes: sc.socketIndexes ?? [],
+        })),
+        itemCategoryHashes: def.itemCategoryHashes,
+      };
+    } catch {
+      // Skip malformed entry
+    }
+  };
+
+  const processChunk = (text: string) => {
+    let sliceStart = depth >= 2 ? 0 : -1;
+
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+
+      if (depth === 0) {
+        if (ch === '{') {
+          depth = 1;
+        }
+        continue;
+      }
+
+      if (depth === 1) {
+        if (readingKey) {
+          if (escaped) {
+            currentKey += ch;
+            escaped = false;
+          } else if (ch === '\\') {
+            escaped = true;
+          } else if (ch === '"') {
+            readingKey = false;
+            expectColon = true;
+          } else {
+            currentKey += ch;
+          }
+          continue;
+        }
+
+        if (ch === '"' && !expectColon) {
+          readingKey = true;
+          currentKey = '';
+          continue;
+        }
+
+        if (expectColon && ch === ':') {
+          expectColon = false;
+          continue;
+        }
+
+        if (ch === '{') {
+          depth = 2;
+          inString = false;
+          escaped = false;
+          valueChunks = [];
+          sliceStart = i;
+        }
+        continue;
+      }
+
+      // depth >= 2 (inside one item object)
+      if (inString) {
+        if (escaped) {
+          escaped = false;
+        } else if (ch === '\\') {
+          escaped = true;
+        } else if (ch === '"') {
+          inString = false;
+        }
+        continue;
+      }
+
+      if (ch === '"') {
+        inString = true;
+      } else if (ch === '{') {
+        depth++;
+      } else if (ch === '}') {
+        depth--;
+        if (depth === 1) {
+          if (sliceStart !== -1) {
+            valueChunks.push(text.slice(sliceStart, i + 1));
+          }
+          const fullEntry = valueChunks.join('');
+          valueChunks = [];
+          sliceStart = -1;
+          flushEntry(currentKey, fullEntry);
+          currentKey = '';
+        }
+      }
+    }
+
+    if (depth >= 2 && sliceStart !== -1) {
+      valueChunks.push(text.slice(sliceStart));
+    }
+  };
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (value) {
+      processChunk(decoder.decode(value, { stream: true }));
+    }
+  }
+  const trailing = decoder.decode();
+  if (trailing) {
+    processChunk(trailing);
+  }
+
+  return items;
 }
 
 export async function getManifestStatus(): Promise<{
@@ -124,6 +286,9 @@ export async function getManifestBundle(forceRefresh = false): Promise<ManifestB
       const parsed = JSON.parse(raw) as ManifestBundle;
       if (parsed && parsed.version && parsed.items) {
         memoryCache = parsed;
+        addLog('info', 'Manifest', `Loaded Manifest ${parsed.version} from /tmp disk cache`, {
+          detail: `${Object.keys(parsed.items).length} items`,
+        });
         return memoryCache;
       }
     } catch {
@@ -136,6 +301,9 @@ export async function getManifestBundle(forceRefresh = false): Promise<ManifestB
   }
 
   inFlightPromise = (async () => {
+    const started = Date.now();
+    addLog('info', 'Manifest', 'Fetching Bungie Manifest metadata...');
+
     const manifestMeta = await fetchJson<{
       Response?: {
         version: string;
@@ -161,8 +329,17 @@ export async function getManifestBundle(forceRefresh = false): Promise<ManifestB
     const itemSetPath = enPaths.DestinyEquipableItemSetDefinition;
     const sandboxPerkPath = enPaths.DestinySandboxPerkDefinition;
 
-    const [rawItems, rawStats, rawSocketCats, rawItemSets, rawSandboxPerks] = await Promise.all([
-      fetchJson<Record<string, any>>(`${BUNGIE_BASE}${itemPath}`),
+    // Stream the large item definitions table first to keep peak RAM low
+    const itemStart = Date.now();
+    const items = await streamCompactInventoryItems(`${BUNGIE_BASE}${itemPath}`);
+    const memAfterItems = getMemoryStats();
+    addLog('info', 'Manifest', `Streamed DestinyInventoryItemDefinition (${Object.keys(items).length} compact items)`, {
+      durationMs: Date.now() - itemStart,
+      detail: `RSS ${memAfterItems.rssMB} MB, Heap ${memAfterItems.heapUsedMB} MB`,
+    });
+
+    // Fetch small definition tables sequentially/together (combined <6 MB)
+    const [rawStats, rawSocketCats, rawItemSets, rawSandboxPerks] = await Promise.all([
       fetchJson<Record<string, any>>(`${BUNGIE_BASE}${statPath}`),
       fetchJson<Record<string, any>>(`${BUNGIE_BASE}${socketCatPath}`),
       itemSetPath
@@ -172,37 +349,6 @@ export async function getManifestBundle(forceRefresh = false): Promise<ManifestB
         ? fetchJson<Record<string, any>>(`${BUNGIE_BASE}${sandboxPerkPath}`)
         : Promise.resolve({} as Record<string, any>),
     ]);
-
-    const items: Record<string, CompactItemDef> = {};
-    for (const [hash, def] of Object.entries(rawItems)) {
-      if (!def) continue;
-      // Keep Weapons (3), Armor (2), and Weapon/Armor Mods/Plugs (19) or items with plugCategoryIdentifier
-      const itemType = Number(def.itemType ?? 0);
-      const isPlug = Boolean(def.plug?.plugCategoryIdentifier);
-      if (itemType !== 2 && itemType !== 3 && !isPlug) continue;
-
-      items[hash] = {
-        hash,
-        name: def.displayProperties?.name ?? 'Unknown Item',
-        description: def.displayProperties?.description ?? '',
-        icon: def.displayProperties?.icon,
-        itemType,
-        itemSubType: Number(def.itemSubType ?? 0),
-        itemTypeDisplayName: def.itemTypeDisplayName ?? '',
-        classType: Number(def.classType ?? 3),
-        tierType: Number(def.inventory?.tierType ?? 0),
-        bucketTypeHash: def.inventory?.bucketTypeHash,
-        equipableItemSetHash: def.equipableItemSetHash,
-        defaultDamageType: def.defaultDamageType,
-        ammoType: def.equippingBlock?.ammoType,
-        plugCategoryIdentifier: def.plug?.plugCategoryIdentifier,
-        socketCategories: def.sockets?.socketCategories?.map((sc: any) => ({
-          socketCategoryHash: sc.socketCategoryHash,
-          socketIndexes: sc.socketIndexes ?? [],
-        })),
-        itemCategoryHashes: def.itemCategoryHashes,
-      };
-    }
 
     const stats: Record<string, CompactStatDef> = {};
     for (const [hash, def] of Object.entries(rawStats)) {
@@ -262,11 +408,21 @@ export async function getManifestBundle(forceRefresh = false): Promise<ManifestB
       // Non-fatal if /tmp write fails
     }
 
+    addLog('info', 'Manifest', `Manifest ${version} ready`, {
+      durationMs: Date.now() - started,
+      detail: `${Object.keys(items).length} items, ${Object.keys(itemSets).length} armor sets`,
+    });
+
     return bundle;
   })();
 
   try {
     return await inFlightPromise;
+  } catch (err) {
+    addLog('error', 'Manifest', 'Manifest load failed', {
+      detail: err instanceof Error ? err.message : String(err),
+    });
+    throw err;
   } finally {
     inFlightPromise = null;
   }

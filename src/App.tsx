@@ -10,6 +10,7 @@ import {
   Swords,
   Unlock,
 } from 'lucide-react';
+import { ApiLogsModal } from './components/ApiLogsModal.tsx';
 import { ArmorCard } from './components/ArmorCard.tsx';
 import { ReferenceSections } from './components/ReferenceSections.tsx';
 import { WeaponCard } from './components/WeaponCard.tsx';
@@ -66,6 +67,7 @@ export default function App() {
   const [bulkProgress, setBulkProgress] = useState<{ done: number; total: number } | null>(null);
   const [copiedDimQuery, setCopiedDimQuery] = useState(false);
   const [heroImgFailed, setHeroImgFailed] = useState(false);
+  const [showApiLogs, setShowApiLogs] = useState(false);
 
   const activeProfile = vaultSource === 'live' && liveProfile ? liveProfile : demoProfile;
 
@@ -626,11 +628,18 @@ export default function App() {
           <div className="bg-rose-950/40 border border-rose-500/40 rounded-lg p-4 flex items-center justify-between gap-4">
             <p className="text-xs text-rose-200">{errorMessage}</p>
             <div className="flex items-center gap-3 shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowApiLogs(true)}
+                className="text-xs font-medium text-sky-300 hover:text-white underline underline-offset-4 whitespace-nowrap shrink-0"
+              >
+                View API Logs
+              </button>
               {vaultSource === 'live' && (
                 <button
                   type="button"
                   onClick={() => setVaultSource('demo')}
-                  className="text-xs font-medium text-white underline underline-offset-4"
+                  className="text-xs font-medium text-white underline underline-offset-4 whitespace-nowrap shrink-0"
                 >
                   Use Demo Mode
                 </button>
@@ -638,7 +647,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setErrorMessage(null)}
-                className="text-xs text-rose-300 hover:text-white"
+                className="text-xs text-rose-300 hover:text-white whitespace-nowrap shrink-0"
               >
                 Dismiss
               </button>
@@ -1000,9 +1009,20 @@ export default function App() {
       <footer className="border-t border-white/[0.08] mt-16 py-8">
         <div className="max-w-[1360px] mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
           <span>Vanguard Vault Coach · Destiny 2 Armor 3.0 &amp; Weapon Roll Evaluator</span>
-          <span>OAuth tokens remain encrypted server-side in HTTP-only cookies</span>
+          <div className="flex items-center gap-5">
+            <button
+              type="button"
+              onClick={() => setShowApiLogs(true)}
+              className="text-slate-400 hover:text-white underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+            >
+              API Logs
+            </button>
+            <span>OAuth tokens remain encrypted server-side in HTTP-only cookies</span>
+          </div>
         </div>
       </footer>
+
+      <ApiLogsModal open={showApiLogs} onClose={() => setShowApiLogs(false)} />
     </div>
   );
 }

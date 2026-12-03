@@ -10,6 +10,7 @@ import type {
   WeaponItem,
   WeaponPerk,
 } from '../src/types/destiny.ts';
+import { addLog } from './logger.ts';
 import { getManifestBundle, type CompactItemDef, type ManifestBundle } from './manifest.ts';
 import type { BungieSession } from './session.ts';
 
@@ -90,6 +91,7 @@ function requireBungieCredentials() {
 export async function exchangeBungieCode(code: string): Promise<BungieSession> {
   const { clientId, clientSecret, apiKey } = requireBungieCredentials();
   const basicAuth = Buffer.from(`${clientId}:${clientSecret}`).toString('base64');
+  const started = Date.now();
 
   const body = new URLSearchParams({
     grant_type: 'authorization_code',
@@ -104,10 +106,15 @@ export async function exchangeBungieCode(code: string): Promise<BungieSession> {
       'X-API-Key': apiKey,
     },
     body: body.toString(),
+    signal: AbortSignal.timeout(15_000),
   });
 
   if (!res.ok) {
     const errText = await res.text();
+    addLog('error', 'OAuth', `Token exchange HTTP ${res.status}`, {
+      durationMs: Date.now() - started,
+      detail: errText,
+    });
     throw new Error(`Bungie OAuth token exchange failed (${res.status}): ${errText}`);
   }
 
@@ -117,6 +124,10 @@ export async function exchangeBungieCode(code: string): Promise<BungieSession> {
     expires_in: number;
     membership_id: string;
   };
+
+  addLog('info', 'OAuth', `Token exchange succeeded for membership ${data.membership_id}`, {
+    durationMs: Date.now() - started,
+  });
 
   return {
     accessToken: data.access_token,
@@ -129,6 +140,7 @@ export async function exchangeBungieCode(code: string): Promise<BungieSession> {
 export async function refreshBungieToken(session: BungieSession): Promise<BungieSession> {
   const { clientId, clientSecret, apiKey } = requireBungieCredentials();
   const basicAuth = Buffer.from(`${clientId}:${clientSecret}`).toString('base64');
+  const started = Date.now();
 
   const body = new URLSearchParams({
     grant_type: 'refresh_token',
@@ -143,9 +155,15 @@ export async function refreshBungieToken(session: BungieSession): Promise<Bungie
       'X-API-Key': apiKey,
     },
     body: body.toString(),
+    signal: AbortSignal.timeout(15_000),
   });
 
   if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    addLog('error', 'OAuth', `Token refresh failed HTTP ${res.status}`, {
+      durationMs: Date.now() - started,
+      detail: errText,
+    });
     throw new Error(`Bungie token refresh failed (${res.status})`);
   }
 
@@ -155,6 +173,8 @@ export async function refreshBungieToken(session: BungieSession): Promise<Bungie
     expires_in: number;
     membership_id: string;
   };
+
+  addLog('info', 'OAuth', 'Refreshed Bungie access token', { durationMs: Date.now() - started });
 
   return {
     accessToken: data.access_token,
@@ -170,26 +190,44 @@ async function bungieAuthedGet<T>(urlPath: string, accessToken: string): Promise
     throw new Error('BUNGIE_API_KEY is not configured.');
   }
 
+  const started = Date.now();
+  const cleanPath = urlPath.split('?')[0];
   const res = await fetch(`${BUNGIE_PLATFORM}${urlPath}`, {
     headers: {
       Authorization: `Bearer ${accessToken}`,
       'X-API-Key': apiKey,
       Accept: 'application/json',
     },
+    signal: AbortSignal.timeout(25_000),
   });
 
   if (!res.ok) {
     const errText = await res.text();
+    addLog('error', 'BungieAPI', `GET ${cleanPath} -> HTTP ${res.status}`, {
+      durationMs: Date.now() - started,
+      detail: errText,
+    });
     throw new Error(`Bungie API error (${res.status}): ${errText}`);
   }
 
-  const json = (await res.json()) as { ErrorCode?: number; Message?: string; Response?: T };
+  const json = (await res.json()) as { ErrorCode?: number; ErrorStatus?: string; Message?: string; Response?: T };
   if (json.ErrorCode && json.ErrorCode !== 1) {
+    addLog('error', 'BungieAPI', `GET ${cleanPath} -> Bungie ErrorCode ${json.ErrorCode} (${json.ErrorStatus ?? 'Error'})`, {
+      durationMs: Date.now() - started,
+      detail: json.Message,
+    });
     throw new Error(`Bungie API ErrorCode ${json.ErrorCode}: ${json.Message ?? 'Unknown error'}`);
   }
   if (!json.Response) {
+    addLog('error', 'BungieAPI', `GET ${cleanPath} -> Empty Response`, {
+      durationMs: Date.now() - started,
+    });
     throw new Error('Empty response from Bungie API.');
   }
+
+  addLog('info', 'BungieAPI', `GET ${cleanPath} -> 200 OK`, {
+    durationMs: Date.now() - started,
+  });
   return json.Response;
 }
 
@@ -202,6 +240,7 @@ export async function setBungieItemLockState(
     throw new Error('BUNGIE_API_KEY is not configured.');
   }
 
+  const started = Date.now();
   const res = await fetch(`${BUNGIE_PLATFORM}/Destiny2/Actions/Items/SetLockState/`, {
     method: 'POST',
     headers: {
@@ -215,17 +254,30 @@ export async function setBungieItemLockState(
       characterId: params.characterId,
       membershipType: params.membershipType,
     }),
+    signal: AbortSignal.timeout(15_000),
   });
 
   if (!res.ok) {
     const text = await res.text();
+    addLog('error', 'BungieAPI', `POST SetLockState (${params.itemId}) -> HTTP ${res.status}`, {
+      durationMs: Date.now() - started,
+      detail: text,
+    });
     throw new Error(`SetLockState failed (${res.status}): ${text}`);
   }
 
   const json = (await res.json()) as { ErrorCode?: number; Message?: string };
   if (json.ErrorCode && json.ErrorCode !== 1) {
+    addLog('error', 'BungieAPI', `POST SetLockState (${params.itemId}) -> ErrorCode ${json.ErrorCode}`, {
+      durationMs: Date.now() - started,
+      detail: json.Message,
+    });
     throw new Error(json.Message ?? `Bungie ErrorCode ${json.ErrorCode}`);
   }
+
+  addLog('info', 'BungieAPI', `POST SetLockState (${params.itemId} -> ${params.state ? 'Locked' : 'Unlocked'})`, {
+    durationMs: Date.now() - started,
+  });
 }
 
 function inferArchetype(stats: ArmorStats, isArmor3: boolean): ArmorArchetype {
@@ -336,13 +388,12 @@ export async function fetchLiveDestinyProfile(accessToken: string): Promise<Guar
     memberships.find((m) => m.crossSaveOverride === 0) ??
     memberships[0];
 
-  const [profileRes, manifest] = await Promise.all([
-    bungieAuthedGet<any>(
-      `/Destiny2/${chosen.membershipType}/Profile/${chosen.membershipId}/?components=102,200,201,205,300,302,304,305,310`,
-      accessToken
-    ),
-    getManifestBundle(false),
-  ]);
+  // Load manifest sequentially first so peak memory never overlaps with profile JSON
+  const manifest = await getManifestBundle(false);
+  const profileRes = await bungieAuthedGet<any>(
+    `/Destiny2/${chosen.membershipType}/Profile/${chosen.membershipId}/?components=102,200,201,205,300,302,304,305,310`,
+    accessToken
+  );
 
   const charactersRaw = profileRes.characters?.data ?? {};
   const characters: CharacterSummary[] = Object.entries(charactersRaw).map(([charId, c]: [string, any]) => ({
@@ -564,12 +615,16 @@ export async function fetchLiveDestinyProfile(accessToken: string): Promise<Guar
     }
   }
 
+  const displayName =
+    chosen.bungieGlobalDisplayName ||
+    chosen.displayName ||
+    membershipsRes.bungieNetUser?.displayName ||
+    'Guardian';
+
+  addLog('info', 'BungieAPI', `Hydrated ${armor.length} armor & ${weapons.length} weapons for ${displayName}`);
+
   return {
-    displayName:
-      chosen.bungieGlobalDisplayName ||
-      chosen.displayName ||
-      membershipsRes.bungieNetUser?.displayName ||
-      'Guardian',
+    displayName,
     membershipType: chosen.membershipType,
     membershipId: chosen.membershipId,
     characters,
