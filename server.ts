@@ -1,0 +1,342 @@
+import 'dotenv/config';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import express, { type NextFunction, type Request, type Response } from 'express';
+import {
+  exchangeBungieCode,
+  fetchLiveDestinyProfile,
+  refreshBungieToken,
+  setBungieItemLockState,
+} from './server/bungie.ts';
+import { getManifestBundle, getManifestStatus } from './server/manifest.ts';
+import {
+  clearSessionCookie,
+  getAndClearOAuthStateCookie,
+  getSessionFromRequest,
+  setOAuthStateCookie,
+  setSessionCookie,
+} from './server/session.ts';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PORT = Number(process.env.PORT ?? 3000);
+
+// In-memory state store (10-minute TTL) as backup alongside encrypted state cookie
+const pendingStates = new Map<string, number>();
+
+function cleanupPendingStates() {
+  const now = Date.now();
+  for (const [k, exp] of pendingStates.entries()) {
+    if (exp < now) pendingStates.delete(k);
+  }
+}
+
+function timingSafeMatch(a: string, b: string): boolean {
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function isBungieConfigured(): boolean {
+  return Boolean(
+    process.env.BUNGIE_CLIENT_ID &&
+      process.env.BUNGIE_CLIENT_SECRET &&
+      process.env.BUNGIE_API_KEY
+  );
+}
+
+function getCallbackUrl(): string {
+  const base = (process.env.APP_URL || `http://localhost:${PORT}`).replace(/\/+$/, '');
+  return `${base}/api/auth/callback`;
+}
+
+// Verify Origin/Host or X-Requested-With header for cookie-authenticated mutations
+function verifyMutationRequest(req: Request, res: Response, next: NextFunction) {
+  const requestedWith = req.headers['x-requested-with'];
+  if (requestedWith === 'XMLHttpRequest') {
+    next();
+    return;
+  }
+
+  const origin = req.headers.origin;
+  const host = (req.headers['x-forwarded-host'] as string | undefined) || req.headers.host;
+  if (origin && host) {
+    try {
+      const originHost = new URL(origin).host;
+      if (originHost === host) {
+        next();
+        return;
+      }
+    } catch {
+      // Invalid origin URL
+    }
+  }
+
+  res.status(403).json({ error: 'Forbidden: missing CSRF verification header.' });
+}
+
+async function getValidSession(req: Request, res: Response) {
+  const session = getSessionFromRequest(req);
+  if (!session) return null;
+
+  if (Date.now() >= session.expiresAt) {
+    try {
+      const refreshed = await refreshBungieToken(session);
+      setSessionCookie(res, refreshed);
+      return refreshed;
+    } catch {
+      clearSessionCookie(res);
+      return null;
+    }
+  }
+  return session;
+}
+
+async function startServer() {
+  const app = express();
+  app.set('trust proxy', 1);
+  app.use(express.json({ limit: '1mb' }));
+
+  // OAuth2 URL endpoint (no scope parameter, per Bungie.net OAuth spec)
+  app.get('/api/auth/url', (req, res) => {
+    cleanupPendingStates();
+    const clientId = process.env.BUNGIE_CLIENT_ID;
+    const configured = isBungieConfigured();
+    const callbackUrl = getCallbackUrl();
+
+    if (!configured || !clientId) {
+      res.status(200).json({
+        configured: false,
+        url: null,
+        callbackUrl,
+        missing: [
+          !process.env.BUNGIE_CLIENT_ID ? 'BUNGIE_CLIENT_ID' : null,
+          !process.env.BUNGIE_CLIENT_SECRET ? 'BUNGIE_CLIENT_SECRET' : null,
+          !process.env.BUNGIE_API_KEY ? 'BUNGIE_API_KEY' : null,
+        ].filter(Boolean),
+      });
+      return;
+    }
+
+    const state = crypto.randomBytes(24).toString('hex');
+    pendingStates.set(state, Date.now() + 10 * 60 * 1000);
+    setOAuthStateCookie(res, state);
+
+    // Do NOT include a scope query parameter, as Bungie rejects requests with a scope parameter
+    const authUrl = `https://www.bungie.net/en/OAuth/Authorize?client_id=${encodeURIComponent(
+      clientId
+    )}&response_type=code&state=${encodeURIComponent(state)}`;
+
+    res.json({
+      configured: true,
+      url: authUrl,
+      callbackUrl,
+    });
+  });
+
+  // OAuth2 callback route (handles both /api/auth/callback and /api/auth/callback/)
+  const handleOAuthCallback = async (req: Request, res: Response) => {
+    cleanupPendingStates();
+    const code = typeof req.query.code === 'string' ? req.query.code : '';
+    const state = typeof req.query.state === 'string' ? req.query.state : '';
+    const oauthError = typeof req.query.error === 'string' ? req.query.error : '';
+
+    const cookieState = getAndClearOAuthStateCookie(req, res);
+
+    if (oauthError) {
+      res.status(400).send(`
+        <!doctype html>
+        <html><body style="background:#0B0E14;color:#E6EBF5;font-family:sans-serif;padding:2rem;">
+          <script>
+            if (window.opener) {
+              window.opener.postMessage({ type: 'OAUTH_AUTH_ERROR', error: ${JSON.stringify(oauthError)} }, '*');
+              window.close();
+            }
+          </script>
+          <p>Authorization declined or failed. You can close this window.</p>
+        </body></html>
+      `);
+      return;
+    }
+
+    let stateValid = false;
+    if (state && cookieState && timingSafeMatch(state, cookieState.state)) {
+      stateValid = true;
+    } else if (state) {
+      for (const [storedState, expires] of pendingStates.entries()) {
+        if (expires >= Date.now() && timingSafeMatch(state, storedState)) {
+          stateValid = true;
+          pendingStates.delete(storedState);
+          break;
+        }
+      }
+    }
+
+    if (!code || !stateValid) {
+      res.status(400).send(`
+        <!doctype html>
+        <html><body style="background:#0B0E14;color:#E6EBF5;font-family:sans-serif;padding:2rem;">
+          <script>
+            if (window.opener) {
+              window.opener.postMessage({ type: 'OAUTH_AUTH_ERROR', error: 'Invalid or expired OAuth state.' }, '*');
+              window.close();
+            }
+          </script>
+          <p>Invalid or expired OAuth state. Please try connecting again.</p>
+        </body></html>
+      `);
+      return;
+    }
+
+    try {
+      const session = await exchangeBungieCode(code);
+      setSessionCookie(res, session);
+
+      res.send(`
+        <!doctype html>
+        <html>
+          <body style="background:#0B0E14;color:#E6EBF5;font-family:sans-serif;padding:2rem;">
+            <script>
+              if (window.opener) {
+                window.opener.postMessage({ type: 'OAUTH_AUTH_SUCCESS' }, '*');
+                window.close();
+              } else {
+                window.location.href = '/';
+              }
+            </script>
+            <p>Bungie.net authorization successful. Returning to Vanguard Vault Coach...</p>
+          </body>
+        </html>
+      `);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'OAuth exchange failed';
+      res.status(500).send(`
+        <!doctype html>
+        <html><body style="background:#0B0E14;color:#E6EBF5;font-family:sans-serif;padding:2rem;">
+          <script>
+            if (window.opener) {
+              window.opener.postMessage({ type: 'OAUTH_AUTH_ERROR', error: ${JSON.stringify(msg)} }, '*');
+              window.close();
+            }
+          </script>
+          <p>Authentication failed. Please close this window and retry.</p>
+        </body></html>
+      `);
+    }
+  };
+
+  app.get(['/api/auth/callback', '/api/auth/callback/'], handleOAuthCallback);
+
+  app.get('/api/auth/session', async (req, res) => {
+    const session = await getValidSession(req, res);
+    res.json({
+      authenticated: Boolean(session),
+      configured: isBungieConfigured(),
+      membershipId: session?.membershipId ?? null,
+      callbackUrl: getCallbackUrl(),
+    });
+  });
+
+  app.post('/api/auth/logout', verifyMutationRequest, (req, res) => {
+    clearSessionCookie(res);
+    res.json({ ok: true });
+  });
+
+  // Manifest caching service
+  app.get('/api/destiny/manifest', async (req, res) => {
+    try {
+      const shouldLoad = req.query.load === '1' || req.query.refresh === '1';
+      if (shouldLoad) {
+        await getManifestBundle(req.query.refresh === '1');
+      }
+      const status = await getManifestStatus();
+      res.json(status);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to inspect Bungie Manifest';
+      res.status(500).json({ error: message });
+    }
+  });
+
+  // Live Destiny 2 Profile & Inventory route
+  app.get('/api/destiny/profile', async (req, res) => {
+    const session = await getValidSession(req, res);
+    if (!session) {
+      res.status(401).json({ error: 'Not authenticated with Bungie.net.' });
+      return;
+    }
+
+    try {
+      const profile = await fetchLiveDestinyProfile(session.accessToken);
+      res.json(profile);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to load Destiny 2 profile.';
+      res.status(500).json({ error: message });
+    }
+  });
+
+  // Lock/Unlock proxy route
+  app.post('/api/destiny/lock', verifyMutationRequest, async (req, res) => {
+    const session = await getValidSession(req, res);
+    if (!session) {
+      res.status(401).json({ error: 'Not authenticated with Bungie.net.' });
+      return;
+    }
+
+    const { itemId, characterId, membershipType, state } = req.body ?? {};
+    if (
+      typeof itemId !== 'string' ||
+      !/^\d+$/.test(itemId) ||
+      typeof characterId !== 'string' ||
+      typeof membershipType !== 'number' ||
+      typeof state !== 'boolean'
+    ) {
+      res.status(400).json({ error: 'Invalid SetLockState payload.' });
+      return;
+    }
+
+    try {
+      await setBungieItemLockState(session.accessToken, {
+        itemId,
+        characterId,
+        membershipType,
+        state,
+      });
+      res.json({ ok: true, itemId, state });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to update item lock state.';
+      res.status(502).json({ error: message });
+    }
+  });
+
+  // Vite dev middleware or production static serving
+  if (process.env.NODE_ENV !== 'production') {
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distDir = path.resolve(__dirname, 'dist');
+    app.use(express.static(distDir));
+    app.get('*', (_req, res) => {
+      const indexHtml = path.join(distDir, 'index.html');
+      if (fs.existsSync(indexHtml)) {
+        res.sendFile(indexHtml);
+      } else {
+        res.status(404).send('Build output not found. Run npm run build.');
+      }
+    });
+  }
+
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Vanguard Vault Coach server listening on http://0.0.0.0:${PORT}`);
+  });
+}
+
+startServer().catch((err) => {
+  console.error('Failed to start server:', err);
+  process.exit(1);
+});

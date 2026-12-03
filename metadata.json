@@ -1,0 +1,6 @@
+{
+  "name": "Vanguard Vault Coach",
+  "description": "Destiny 2 Armor 3.0 and weapon roll evaluator with live Bungie.net OAuth2 sync and plain-English coaching.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

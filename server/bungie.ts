@@ -1,0 +1,581 @@
+import type {
+  ArmorArchetype,
+  ArmorItem,
+  ArmorSetBonus,
+  ArmorSlot,
+  ArmorStats,
+  CharacterSummary,
+  GuardianClass,
+  GuardianProfile,
+  WeaponItem,
+  WeaponPerk,
+} from '../src/types/destiny.ts';
+import { getManifestBundle, type CompactItemDef, type ManifestBundle } from './manifest.ts';
+import type { BungieSession } from './session.ts';
+
+const BUNGIE_PLATFORM = 'https://www.bungie.net/Platform';
+
+// Classic & Armor 3.0 Stat Hashes
+const STAT_HASH_MAP: Record<string, keyof Omit<ArmorStats, 'total'>> = {
+  '2996146975': 'weapons', // Mobility -> Weapons
+  '392767087': 'health', // Resilience -> Health
+  '1943323491': 'class', // Recovery -> Class
+  '1735777505': 'grenade', // Discipline -> Grenade
+  '144602215': 'super', // Intellect -> Super
+  '4244567218': 'melee', // Strength -> Melee
+};
+
+const STAT_NAME_MAP: Record<string, keyof Omit<ArmorStats, 'total'>> = {
+  weapons: 'weapons',
+  mobility: 'weapons',
+  health: 'health',
+  resilience: 'health',
+  class: 'class',
+  recovery: 'class',
+  grenade: 'grenade',
+  discipline: 'grenade',
+  melee: 'melee',
+  strength: 'melee',
+  super: 'super',
+  intellect: 'super',
+};
+
+const BUCKET_TO_SLOT: Record<number, ArmorSlot> = {
+  3448274439: 'Helmet',
+  3551918588: 'Gauntlets',
+  14239492: 'Chest',
+  20886954: 'Legs',
+  1585787867: 'Class Item',
+};
+
+const SUBTYPE_TO_SLOT: Record<number, ArmorSlot> = {
+  26: 'Helmet',
+  27: 'Gauntlets',
+  28: 'Chest',
+  29: 'Legs',
+  30: 'Class Item',
+};
+
+const CLASS_MAP: Record<number, GuardianClass> = {
+  0: 'Titan',
+  1: 'Hunter',
+  2: 'Warlock',
+};
+
+const DAMAGE_MAP: Record<number, WeaponItem['damageType']> = {
+  1: 'Kinetic',
+  2: 'Arc',
+  3: 'Solar',
+  4: 'Void',
+  6: 'Stasis',
+  7: 'Strand',
+};
+
+const AMMO_MAP: Record<number, WeaponItem['ammoType']> = {
+  1: 'Primary',
+  2: 'Special',
+  3: 'Heavy',
+};
+
+function requireBungieCredentials() {
+  const clientId = process.env.BUNGIE_CLIENT_ID;
+  const clientSecret = process.env.BUNGIE_CLIENT_SECRET;
+  const apiKey = process.env.BUNGIE_API_KEY;
+  if (!clientId || !clientSecret || !apiKey) {
+    throw new Error('Bungie API credentials are not configured on the server.');
+  }
+  return { clientId, clientSecret, apiKey };
+}
+
+export async function exchangeBungieCode(code: string): Promise<BungieSession> {
+  const { clientId, clientSecret, apiKey } = requireBungieCredentials();
+  const basicAuth = Buffer.from(`${clientId}:${clientSecret}`).toString('base64');
+
+  const body = new URLSearchParams({
+    grant_type: 'authorization_code',
+    code,
+  });
+
+  const res = await fetch(`${BUNGIE_PLATFORM}/App/OAuth/token/`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+      Authorization: `Basic ${basicAuth}`,
+      'X-API-Key': apiKey,
+    },
+    body: body.toString(),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Bungie OAuth token exchange failed (${res.status}): ${errText}`);
+  }
+
+  const data = (await res.json()) as {
+    access_token: string;
+    refresh_token: string;
+    expires_in: number;
+    membership_id: string;
+  };
+
+  return {
+    accessToken: data.access_token,
+    refreshToken: data.refresh_token,
+    expiresAt: Date.now() + (data.expires_in - 60) * 1000,
+    membershipId: data.membership_id,
+  };
+}
+
+export async function refreshBungieToken(session: BungieSession): Promise<BungieSession> {
+  const { clientId, clientSecret, apiKey } = requireBungieCredentials();
+  const basicAuth = Buffer.from(`${clientId}:${clientSecret}`).toString('base64');
+
+  const body = new URLSearchParams({
+    grant_type: 'refresh_token',
+    refresh_token: session.refreshToken,
+  });
+
+  const res = await fetch(`${BUNGIE_PLATFORM}/App/OAuth/token/`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+      Authorization: `Basic ${basicAuth}`,
+      'X-API-Key': apiKey,
+    },
+    body: body.toString(),
+  });
+
+  if (!res.ok) {
+    throw new Error(`Bungie token refresh failed (${res.status})`);
+  }
+
+  const data = (await res.json()) as {
+    access_token: string;
+    refresh_token: string;
+    expires_in: number;
+    membership_id: string;
+  };
+
+  return {
+    accessToken: data.access_token,
+    refreshToken: data.refresh_token || session.refreshToken,
+    expiresAt: Date.now() + (data.expires_in - 60) * 1000,
+    membershipId: data.membership_id || session.membershipId,
+  };
+}
+
+async function bungieAuthedGet<T>(urlPath: string, accessToken: string): Promise<T> {
+  const apiKey = process.env.BUNGIE_API_KEY;
+  if (!apiKey) {
+    throw new Error('BUNGIE_API_KEY is not configured.');
+  }
+
+  const res = await fetch(`${BUNGIE_PLATFORM}${urlPath}`, {
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'X-API-Key': apiKey,
+      Accept: 'application/json',
+    },
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Bungie API error (${res.status}): ${errText}`);
+  }
+
+  const json = (await res.json()) as { ErrorCode?: number; Message?: string; Response?: T };
+  if (json.ErrorCode && json.ErrorCode !== 1) {
+    throw new Error(`Bungie API ErrorCode ${json.ErrorCode}: ${json.Message ?? 'Unknown error'}`);
+  }
+  if (!json.Response) {
+    throw new Error('Empty response from Bungie API.');
+  }
+  return json.Response;
+}
+
+export async function setBungieItemLockState(
+  accessToken: string,
+  params: { state: boolean; itemId: string; characterId: string; membershipType: number }
+): Promise<void> {
+  const apiKey = process.env.BUNGIE_API_KEY;
+  if (!apiKey) {
+    throw new Error('BUNGIE_API_KEY is not configured.');
+  }
+
+  const res = await fetch(`${BUNGIE_PLATFORM}/Destiny2/Actions/Items/SetLockState/`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'X-API-Key': apiKey,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      state: params.state,
+      itemId: params.itemId,
+      characterId: params.characterId,
+      membershipType: params.membershipType,
+    }),
+  });
+
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`SetLockState failed (${res.status}): ${text}`);
+  }
+
+  const json = (await res.json()) as { ErrorCode?: number; Message?: string };
+  if (json.ErrorCode && json.ErrorCode !== 1) {
+    throw new Error(json.Message ?? `Bungie ErrorCode ${json.ErrorCode}`);
+  }
+}
+
+function inferArchetype(stats: ArmorStats, isArmor3: boolean): ArmorArchetype {
+  if (!isArmor3) return 'Legacy';
+  const pairs: Array<[keyof Omit<ArmorStats, 'total'>, number]> = [
+    ['weapons', stats.weapons],
+    ['health', stats.health],
+    ['class', stats.class],
+    ['grenade', stats.grenade],
+    ['melee', stats.melee],
+    ['super', stats.super],
+  ];
+  pairs.sort((a, b) => b[1] - a[1]);
+  const [first, second] = [pairs[0][0], pairs[1][0]];
+  const key = `${first}+${second}`;
+  const reverse = `${second}+${first}`;
+
+  if (key === 'weapons+grenade' || reverse === 'weapons+grenade') return 'Gunner';
+  if (key === 'melee+health' || reverse === 'melee+health') return 'Brawler';
+  if (key === 'class+weapons' || reverse === 'class+weapons') return 'Specialist';
+  if (key === 'super+melee' || reverse === 'super+melee') return 'Paragon';
+  if (key === 'grenade+super' || reverse === 'grenade+super') return 'Grenadier';
+  if (key === 'health+class' || reverse === 'health+class') return 'Bulwark';
+  return 'Balanced';
+}
+
+function inferTierFromTotal(total: number, explicitTier?: number): 1 | 2 | 3 | 4 | 5 {
+  if (explicitTier && explicitTier >= 1 && explicitTier <= 5) {
+    return explicitTier as 1 | 2 | 3 | 4 | 5;
+  }
+  if (total >= 73) return 5;
+  if (total >= 65) return 4;
+  if (total >= 59) return 3;
+  if (total >= 53) return 2;
+  return 1;
+}
+
+function resolveArmorStats(
+  rawStats: Record<string, { value: number }> | undefined,
+  manifest: ManifestBundle
+): ArmorStats {
+  const stats: ArmorStats = {
+    weapons: 0,
+    health: 0,
+    class: 0,
+    grenade: 0,
+    melee: 0,
+    super: 0,
+    total: 0,
+  };
+
+  if (!rawStats) return stats;
+
+  for (const [statHash, entry] of Object.entries(rawStats)) {
+    let field = STAT_HASH_MAP[statHash];
+    if (!field) {
+      const def = manifest.stats[statHash];
+      if (def) {
+        field = STAT_NAME_MAP[def.name.toLowerCase()];
+      }
+    }
+    if (field) {
+      stats[field] = Number(entry.value ?? 0);
+    }
+  }
+
+  stats.total =
+    stats.weapons + stats.health + stats.class + stats.grenade + stats.melee + stats.super;
+  return stats;
+}
+
+function resolveSetBonus(def: CompactItemDef, manifest: ManifestBundle): ArmorSetBonus | undefined {
+  if (!def.equipableItemSetHash) return undefined;
+  const setDef = manifest.itemSets[String(def.equipableItemSetHash)];
+  if (!setDef) return undefined;
+  const twoPc = setDef.setPerks.find((p) => p.requiredSetCount === 2) ?? setDef.setPerks[0];
+  const fourPc = setDef.setPerks.find((p) => p.requiredSetCount === 4) ?? setDef.setPerks[1];
+  return {
+    setHash: setDef.hash,
+    setName: setDef.name,
+    twoPieceName: twoPc?.name ?? '2-Piece Set Bonus',
+    twoPieceDesc: twoPc?.description ?? setDef.description ?? 'Grants a 2-piece set bonus.',
+    fourPieceName: fourPc?.name ?? '4-Piece Set Bonus',
+    fourPieceDesc: fourPc?.description ?? 'Grants a 4-piece set bonus.',
+  };
+}
+
+export async function fetchLiveDestinyProfile(accessToken: string): Promise<GuardianProfile> {
+  const membershipsRes = await bungieAuthedGet<{
+    bungieNetUser?: { uniqueName?: string; displayName?: string };
+    primaryMembershipId?: string;
+    destinyMemberships: Array<{
+      membershipType: number;
+      membershipId: string;
+      displayName: string;
+      bungieGlobalDisplayName?: string;
+      crossSaveOverride?: number;
+    }>;
+  }>('/User/GetMembershipsForCurrentUser/', accessToken);
+
+  const memberships = membershipsRes.destinyMemberships ?? [];
+  if (memberships.length === 0) {
+    throw new Error('No Destiny 2 memberships found for this Bungie account.');
+  }
+
+  const chosen =
+    memberships.find((m) => m.membershipId === membershipsRes.primaryMembershipId) ??
+    memberships.find((m) => m.crossSaveOverride === 0) ??
+    memberships[0];
+
+  const [profileRes, manifest] = await Promise.all([
+    bungieAuthedGet<any>(
+      `/Destiny2/${chosen.membershipType}/Profile/${chosen.membershipId}/?components=102,200,201,205,300,302,304,305,310`,
+      accessToken
+    ),
+    getManifestBundle(false),
+  ]);
+
+  const charactersRaw = profileRes.characters?.data ?? {};
+  const characters: CharacterSummary[] = Object.entries(charactersRaw).map(([charId, c]: [string, any]) => ({
+    characterId: charId,
+    guardianClass: CLASS_MAP[Number(c.classType ?? 0)] ?? 'Titan',
+    light: Number(c.light ?? 0),
+    emblemIcon: c.emblemPath ? `https://www.bungie.net${c.emblemPath}` : undefined,
+  }));
+
+  const defaultCharId = characters[0]?.characterId ?? '';
+
+  const instances = profileRes.itemComponents?.instances?.data ?? {};
+  const itemStats = profileRes.itemComponents?.stats?.data ?? {};
+  const itemSockets = profileRes.itemComponents?.sockets?.data ?? {};
+  const reusablePlugs = profileRes.itemComponents?.reusablePlugs?.data ?? {};
+
+  const collectedItems: Array<{ raw: any; location: 'Vault' | 'Equipped' | 'Inventory'; characterId: string }> = [];
+
+  for (const item of profileRes.profileInventory?.data?.items ?? []) {
+    collectedItems.push({ raw: item, location: 'Vault', characterId: defaultCharId });
+  }
+  for (const [charId, inv] of Object.entries<any>(profileRes.characterInventories?.data ?? {})) {
+    for (const item of inv.items ?? []) {
+      collectedItems.push({ raw: item, location: 'Inventory', characterId: charId });
+    }
+  }
+  for (const [charId, eq] of Object.entries<any>(profileRes.characterEquipment?.data ?? {})) {
+    for (const item of eq.items ?? []) {
+      collectedItems.push({ raw: item, location: 'Equipped', characterId: charId });
+    }
+  }
+
+  const armor: ArmorItem[] = [];
+  const weapons: WeaponItem[] = [];
+
+  for (const entry of collectedItems) {
+    const raw = entry.raw;
+    const instanceId = raw.itemInstanceId as string | undefined;
+    if (!instanceId) continue;
+
+    const def = manifest.items[String(raw.itemHash)];
+    if (!def) continue;
+
+    // Legendary (5) or Exotic (6) only
+    if (def.tierType !== 5 && def.tierType !== 6) continue;
+
+    const inst = instances[instanceId];
+    if (!inst) continue;
+
+    const power = Number(inst.primaryStat?.value ?? 0);
+    const locked = (Number(raw.state ?? 0) & 1) === 1;
+    const masterworked = (Number(raw.state ?? 0) & 4) === 4;
+    const crafted = (Number(raw.state ?? 0) & 8) === 8;
+
+    // Armor (itemType === 2)
+    if (def.itemType === 2 && def.tierType === 5) {
+      const slot =
+        (def.bucketTypeHash ? BUCKET_TO_SLOT[def.bucketTypeHash] : undefined) ??
+        SUBTYPE_TO_SLOT[def.itemSubType] ??
+        'Helmet';
+      const guardianClass = CLASS_MAP[def.classType] ?? 'Titan';
+      const stats = resolveArmorStats(itemStats[instanceId]?.stats, manifest);
+      const setBonus = resolveSetBonus(def, manifest);
+
+      // Check Armor 3.0 markers: equipableItemSetHash, gearTier, or tuning sockets
+      const socketsArr: any[] = itemSockets[instanceId]?.sockets ?? [];
+      const hasTuningSlot = socketsArr.some((s) => {
+        const plugDef = s.plugHash ? manifest.items[String(s.plugHash)] : undefined;
+        return Boolean(plugDef?.plugCategoryIdentifier?.includes('tuning'));
+      });
+      const explicitGearTier = typeof inst.gearTier === 'number' ? inst.gearTier : undefined;
+      const isArmor3 = Boolean(setBonus || explicitGearTier || hasTuningSlot);
+
+      // Exclude Class Items unless they have stats or set bonuses
+      if (slot === 'Class Item' && stats.total === 0 && !setBonus) {
+        continue;
+      }
+
+      const armorTier: 0 | 1 | 2 | 3 | 4 | 5 = isArmor3
+        ? inferTierFromTotal(stats.total, explicitGearTier)
+        : 0;
+
+      armor.push({
+        instanceId,
+        itemHash: String(raw.itemHash),
+        name: def.name,
+        icon: def.icon ? `https://www.bungie.net${def.icon}` : undefined,
+        guardianClass,
+        slot,
+        power,
+        tierType: 'Legendary',
+        isArmor3,
+        armorTier,
+        hasTuningSlot: hasTuningSlot || armorTier === 5,
+        setName: setBonus?.setName ?? (isArmor3 ? 'Vanguard Armor 3.0' : 'Legacy 2.0'),
+        setBonus,
+        stats,
+        archetype: inferArchetype(stats, isArmor3),
+        locked,
+        masterworked,
+        location: entry.location,
+        characterId: entry.characterId,
+        membershipType: chosen.membershipType,
+      });
+      continue;
+    }
+
+    // Weapons (itemType === 3)
+    if (def.itemType === 3) {
+      const socketsArr: any[] = itemSockets[instanceId]?.sockets ?? [];
+      const plugsMap: Record<string, Array<{ plugItemHash: number }>> =
+        reusablePlugs[instanceId]?.plugs ?? {};
+
+      // Identify Weapon Perks socket category
+      const weaponPerkCat = def.socketCategories?.find((sc) => {
+        const catDef = manifest.socketCategories[String(sc.socketCategoryHash)];
+        return catDef?.name.toLowerCase().includes('perk');
+      });
+
+      const perkSocketIndexes = weaponPerkCat?.socketIndexes ?? [];
+      const col3Perks: WeaponPerk[] = [];
+      const col4Perks: WeaponPerk[] = [];
+      let originTrait: string | undefined;
+      let masterwork = 'Handling';
+      let enhanced = false;
+
+      // Collect masterwork from sockets
+      for (const sock of socketsArr) {
+        const plugDef = sock.plugHash ? manifest.items[String(sock.plugHash)] : undefined;
+        if (!plugDef) continue;
+        if (plugDef.plugCategoryIdentifier?.includes('masterwork')) {
+          masterwork = plugDef.name.replace(/^Masterwork:\s*/i, '').trim() || 'Masterwork';
+        }
+      }
+
+      // Column 3 & 4 traits (typically indexes 3 & 4 in Destiny 2 weaponPerkCat)
+      const traitIndexes = perkSocketIndexes.filter((idx) => {
+        const sock = socketsArr[idx];
+        const pDef = sock?.plugHash ? manifest.items[String(sock.plugHash)] : undefined;
+        const catId = pDef?.plugCategoryIdentifier ?? '';
+        return catId.includes('frames') || catId.includes('origins') ? false : true;
+      });
+
+      // Fallback positional heuristic: last 2 non-origin trait sockets in perkSocketIndexes
+      const col3Idx = traitIndexes.length >= 4 ? traitIndexes[2] : perkSocketIndexes[3];
+      const col4Idx = traitIndexes.length >= 4 ? traitIndexes[3] : perkSocketIndexes[4];
+      const originIdx = perkSocketIndexes[perkSocketIndexes.length - 1];
+
+      const extractPerksAtIndex = (sockIdx: number | undefined, col: 3 | 4): WeaponPerk[] => {
+        if (sockIdx === undefined) return [];
+        const activeHash = socketsArr[sockIdx]?.plugHash;
+        const available = plugsMap[String(sockIdx)] ?? (activeHash ? [{ plugItemHash: activeHash }] : []);
+        const seen = new Set<string>();
+        const list: WeaponPerk[] = [];
+        for (const p of available) {
+          const h = String(p.plugItemHash);
+          if (seen.has(h)) continue;
+          seen.add(h);
+          const pDef = manifest.items[h];
+          if (!pDef) continue;
+          if (pDef.name.toLowerCase().includes('enhanced')) enhanced = true;
+          list.push({
+            hash: h,
+            name: pDef.name,
+            description: pDef.description,
+            column: col,
+            isActive: Number(h) === Number(activeHash),
+          });
+        }
+        return list;
+      };
+
+      col3Perks.push(...extractPerksAtIndex(col3Idx, 3));
+      col4Perks.push(...extractPerksAtIndex(col4Idx, 4));
+
+      if (originIdx !== undefined && originIdx !== col4Idx) {
+        const oHash = socketsArr[originIdx]?.plugHash;
+        const oDef = oHash ? manifest.items[String(oHash)] : undefined;
+        if (oDef?.plugCategoryIdentifier?.includes('origins')) {
+          originTrait = oDef.name;
+        }
+      }
+
+      const explicitWeaponTier = typeof inst.gearTier === 'number' ? inst.gearTier : undefined;
+      const maxPerksInCol = Math.max(col3Perks.length, col4Perks.length);
+      const weaponTier: 1 | 2 | 3 | 4 | 5 =
+        explicitWeaponTier && explicitWeaponTier >= 1 && explicitWeaponTier <= 5
+          ? (explicitWeaponTier as 1 | 2 | 3 | 4 | 5)
+          : maxPerksInCol >= 3
+            ? 5
+            : maxPerksInCol >= 2
+              ? 4
+              : enhanced
+                ? 3
+                : 2;
+
+      weapons.push({
+        instanceId,
+        itemHash: String(raw.itemHash),
+        name: def.name,
+        icon: def.icon ? `https://www.bungie.net${def.icon}` : undefined,
+        weaponType: def.itemTypeDisplayName || 'Weapon',
+        ammoType: AMMO_MAP[def.ammoType ?? 1] ?? 'Primary',
+        damageType: DAMAGE_MAP[def.defaultDamageType ?? 1] ?? 'Kinetic',
+        power,
+        weaponTier,
+        masterwork,
+        masterworked,
+        crafted,
+        enhanced,
+        column3Perks: col3Perks,
+        column4Perks: col4Perks,
+        originTrait,
+        locked,
+        location: entry.location,
+        characterId: entry.characterId,
+        membershipType: chosen.membershipType,
+      });
+    }
+  }
+
+  return {
+    displayName:
+      chosen.bungieGlobalDisplayName ||
+      chosen.displayName ||
+      membershipsRes.bungieNetUser?.displayName ||
+      'Guardian',
+    membershipType: chosen.membershipType,
+    membershipId: chosen.membershipId,
+    characters,
+    armor,
+    weapons,
+    source: 'live',
+    fetchedAt: new Date().toISOString(),
+  };
+}
