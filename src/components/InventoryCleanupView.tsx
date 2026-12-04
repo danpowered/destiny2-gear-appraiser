@@ -1,15 +1,14 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import {
   Check,
   ChevronDown,
   ChevronUp,
   Copy,
-  GraduationCap,
   RotateCcw,
   Search,
-  ShieldCheck,
   SlidersHorizontal,
-  Swords,
+  Sparkles,
+  Trash2,
   Unlock,
 } from 'lucide-react';
 import {
@@ -20,7 +19,6 @@ import { DEFAULT_WEAPON_CLEANUP_OPTIONS } from '../engine/weaponEvaluator.ts';
 import type {
   ArmorArchetype,
   ArmorCleanupOptions,
-  CombatMode,
   EvaluatedArmor,
   EvaluatedWeapon,
   GuardianClass,
@@ -40,17 +38,21 @@ const TARGETABLE_ARCHETYPES: ArmorArchetype[] = [
 interface InventoryCleanupViewProps {
   evaluatedArmor: EvaluatedArmor[];
   evaluatedWeapons: EvaluatedWeapon[];
-  combatMode: CombatMode;
-  onCombatModeChange: (mode: CombatMode) => void;
-  coachMode: boolean;
-  onCoachModeChange: (next: boolean) => void;
+  assumeMasterworked: boolean;
+  onAssumeMasterworkedChange: (next: boolean) => void;
+  shardOffTargetRolls: boolean;
+  onShardOffTargetChange: (next: boolean) => void;
+  hasEnabledTargets: boolean;
+  statTargetsPanel?: ReactNode;
   armorOptions: ArmorCleanupOptions;
   onArmorOptionsChange: (next: ArmorCleanupOptions) => void;
   weaponOptions: WeaponCleanupOptions;
   onWeaponOptionsChange: (next: WeaponCleanupOptions) => void;
   loadingProfile: boolean;
   busyLockIds: Set<string>;
+  batchBusy: boolean;
   onToggleLock: (instanceId: string, nextLocked: boolean) => void;
+  onBatchLock: (items: Array<{ instanceId: string; nextLocked: boolean }>) => Promise<void>;
   membershipType: number;
   defaultCharacterId: string;
   onBulkUnlockItems: (
@@ -68,17 +70,21 @@ interface InventoryCleanupViewProps {
 export function InventoryCleanupView({
   evaluatedArmor,
   evaluatedWeapons,
-  combatMode,
-  onCombatModeChange,
-  coachMode,
-  onCoachModeChange,
+  assumeMasterworked,
+  onAssumeMasterworkedChange,
+  shardOffTargetRolls,
+  onShardOffTargetChange,
+  hasEnabledTargets,
+  statTargetsPanel,
   armorOptions,
   onArmorOptionsChange,
   weaponOptions,
   onWeaponOptionsChange,
   loadingProfile,
   busyLockIds,
+  batchBusy,
   onToggleLock,
+  onBatchLock,
   membershipType,
   defaultCharacterId,
   onBulkUnlockItems,
@@ -176,6 +182,7 @@ export function InventoryCleanupView({
   const applyPreset = (preset: 'conservative' | 'balanced' | 'aggressive') => {
     if (preset === 'conservative') {
       onArmorOptionsChange({
+        ...armorOptions,
         statTolerance: 0,
         minBaseTotal: 54,
         minArmorTier: 3,
@@ -189,12 +196,18 @@ export function InventoryCleanupView({
         minWeaponTier: 1,
         keepSeparatePvpRoll: true,
         shardNeedsReview: false,
+        useCommunityWishlist: true,
       });
     } else if (preset === 'balanced') {
-      onArmorOptionsChange(DEFAULT_ARMOR_CLEANUP_OPTIONS);
+      onArmorOptionsChange({
+        ...DEFAULT_ARMOR_CLEANUP_OPTIONS,
+        statTargets: armorOptions.statTargets,
+        shardOffTargetRolls: armorOptions.shardOffTargetRolls,
+      });
       onWeaponOptionsChange(DEFAULT_WEAPON_CLEANUP_OPTIONS);
     } else {
       onArmorOptionsChange({
+        ...armorOptions,
         statTolerance: 5,
         minBaseTotal: 66,
         minArmorTier: 4,
@@ -208,6 +221,7 @@ export function InventoryCleanupView({
         minWeaponTier: 3,
         keepSeparatePvpRoll: false,
         shardNeedsReview: true,
+        useCommunityWishlist: weaponOptions.useCommunityWishlist,
       });
     }
   };
@@ -228,49 +242,6 @@ export function InventoryCleanupView({
       <div className="bg-[#131722] border border-white/10 rounded-lg p-3.5 space-y-3">
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5">
-            {/* PvE vs PvP */}
-            <div className="inline-flex items-center p-1 bg-[#0B0E14] border border-white/10 rounded-md">
-              <button
-                type="button"
-                onClick={() => onCombatModeChange('PvE')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  combatMode === 'PvE'
-                    ? 'bg-sky-500/20 text-sky-300'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                <ShieldCheck className="w-3.5 h-3.5" />
-                <span>PvE</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onCombatModeChange('PvP')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  combatMode === 'PvP'
-                    ? 'bg-rose-500/20 text-rose-300'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                <Swords className="w-3.5 h-3.5" />
-                <span>PvP</span>
-              </button>
-            </div>
-
-            {/* Coach Mode */}
-            <button
-              type="button"
-              onClick={() => onCoachModeChange(!coachMode)}
-              aria-pressed={coachMode}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                coachMode
-                  ? 'bg-sky-500/15 border-sky-400/50 text-sky-200'
-                  : 'bg-[#0B0E14] border-white/10 text-slate-400 hover:text-white'
-              }`}
-            >
-              <GraduationCap className="w-3.5 h-3.5" />
-              <span>Coach: {coachMode ? 'On' : 'Off'}</span>
-            </button>
-
             {/* Thresholds drawer toggle */}
             <button
               type="button"
@@ -338,6 +309,40 @@ export function InventoryCleanupView({
               <span>Unlock Trash ({lockedTrashItems.length})</span>
             </button>
           </div>
+        </div>
+
+        {/* Armor Evaluation Toggle Buttons */}
+        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-white/[0.06]">
+          <button
+            type="button"
+            aria-pressed={assumeMasterworked}
+            onClick={() => onAssumeMasterworkedChange(!assumeMasterworked)}
+            title="Project masterwork stats (+5 to 3 lowest stats on Armor 3.0, +2 all on Legacy 2.0) onto unmasterworked armor so drops compare fairly against masterworked gear"
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              assumeMasterworked
+                ? 'bg-[#E5A93C]/15 border-[#E5A93C]/50 text-[#F5DC56]'
+                : 'bg-[#0B0E14] border-white/10 text-slate-400 hover:text-white'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>Assume Masterworked Armor</span>
+          </button>
+
+          <button
+            type="button"
+            aria-pressed={shardOffTargetRolls}
+            disabled={!hasEnabledTargets}
+            onClick={() => onShardOffTargetChange(!shardOffTargetRolls)}
+            title="Flag Armor 3.0 pieces that don't match any enabled 3-stat target as Safe to Dismantle"
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+              shardOffTargetRolls && hasEnabledTargets
+                ? 'bg-rose-500/15 border-rose-400/50 text-rose-200'
+                : 'bg-[#0B0E14] border-white/10 text-slate-400 hover:text-white'
+            }`}
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            <span>Shard off-target stats rolls</span>
+          </button>
         </div>
       </div>
 
@@ -436,6 +441,21 @@ export function InventoryCleanupView({
               </div>
 
               <div className="flex flex-wrap gap-4 pt-1 text-[11px]">
+                <label className="inline-flex items-center gap-1.5 text-slate-300 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={weaponOptions.useCommunityWishlist}
+                    onChange={(e) =>
+                      onWeaponOptionsChange({
+                        ...weaponOptions,
+                        useCommunityWishlist: e.target.checked,
+                      })
+                    }
+                    className="rounded accent-emerald-400"
+                  />
+                  <span>Use Community Wishlist (voltron.txt)</span>
+                </label>
+
                 <label className="inline-flex items-center gap-1.5 text-slate-300 cursor-pointer select-none">
                   <input
                     type="checkbox"
@@ -650,6 +670,9 @@ export function InventoryCleanupView({
         </section>
       )}
 
+      {/* Multi-Target 3-Main-Stat Armor Profiles */}
+      {statTargetsPanel}
+
       {/* Bulk Unlock Confirmation Panel */}
       {showBulkConfirm && (
         <div className="bg-[#161B29] border border-rose-500/40 rounded-lg p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -712,10 +735,10 @@ export function InventoryCleanupView({
           armor={filteredArmor}
           allWeapons={evaluatedWeapons}
           allArmor={evaluatedArmor}
-          coachMode={coachMode}
-          combatMode={combatMode}
           busyLockIds={busyLockIds}
           onToggleLock={onToggleLock}
+          onBatchLock={onBatchLock}
+          batchBusy={batchBusy}
         />
       )}
     </div>

@@ -1,4 +1,4 @@
-import { ArrowUpRight, Lock, Unlock } from 'lucide-react';
+import { Check, Lock, Unlock } from 'lucide-react';
 import type { EvaluatedArmor, EvaluatedWeapon } from '../types/destiny.ts';
 import { ItemVisual } from './ItemVisual.tsx';
 
@@ -8,42 +8,37 @@ export type TileEntry =
 
 interface DestinyItemTileProps {
   entry: TileEntry;
-  isPinned: boolean;
+  isSelected: boolean;
   busyLock: boolean;
   onToggleLock: (instanceId: string, nextLocked: boolean) => void;
   onHoverStart: (entry: TileEntry, rect: DOMRect) => void;
   onHoverEnd: () => void;
-  onPinToggle: (entry: TileEntry, rect: DOMRect) => void;
+  onToggleSelect: (instanceId: string) => void;
 }
 
 export function DestinyItemTile({
   entry,
-  isPinned,
+  isSelected,
   busyLock,
   onToggleLock,
   onHoverStart,
   onHoverEnd,
-  onPinToggle,
+  onToggleSelect,
 }: DestinyItemTileProps) {
   const { item } = entry;
   const tier = entry.kind === 'armor' ? entry.item.armorTier : entry.item.weaponTier;
   const isLegacy = entry.kind === 'armor' && !entry.item.isArmor3;
-  const isUpgrade = Boolean(item.replacesItems && item.replacesItems.length > 0);
-
-  const subLabel =
-    entry.kind === 'armor'
-      ? `${entry.item.archetype} · ${entry.item.stats.total}`
-      : `${entry.item.damageType} · ${entry.item.weaponType.split(' ')[0]}`;
 
   return (
     <div
-      className={`group relative w-[88px] flex flex-col items-center p-1.5 rounded-lg border transition-colors select-none cursor-pointer ${
-        isPinned
-          ? 'bg-[#1D2538] border-sky-400/70'
-          : 'bg-[#0B0E14]/70 border-white/[0.07] hover:bg-[#161C2C] hover:border-white/25'
+      className={`group relative shrink-0 rounded-[3px] transition-all select-none cursor-pointer ${
+        isSelected
+          ? 'ring-2 ring-sky-400 ring-offset-2 ring-offset-[#0E121B]'
+          : 'hover:brightness-110'
       }`}
       tabIndex={0}
-      role="button"
+      role="checkbox"
+      aria-checked={isSelected}
       aria-label={`${item.name} (${item.verdict})`}
       onMouseEnter={(e) => onHoverStart(entry, e.currentTarget.getBoundingClientRect())}
       onMouseLeave={onHoverEnd}
@@ -52,16 +47,21 @@ export function DestinyItemTile({
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
-          onPinToggle(entry, e.currentTarget.getBoundingClientRect());
+          onToggleSelect(item.instanceId);
         }
       }}
       onClick={(e) => {
         e.stopPropagation();
-        onPinToggle(entry, e.currentTarget.getBoundingClientRect());
+        onToggleSelect(item.instanceId);
       }}
     >
-      {/* Square Destiny Item Icon */}
-      <div className="relative">
+      <div
+        className={
+          item.locked && !isSelected
+            ? 'opacity-50 saturate-75 group-hover:opacity-90 group-hover:saturate-100 transition-all'
+            : 'transition-all'
+        }
+      >
         <ItemVisual
           icon={item.icon}
           seasonIcon={item.seasonIcon}
@@ -75,42 +75,36 @@ export function DestinyItemTile({
           isLegacy={isLegacy}
           size="lg"
         />
+      </div>
 
-        {/* Bottom-right: Quick Lock Toggle */}
-        <button
-          type="button"
-          disabled={busyLock}
-          aria-label={item.locked ? `Unlock ${item.name}` : `Lock ${item.name}`}
-          title={item.locked ? 'Locked (click to unlock)' : 'Unlocked (click to lock)'}
-          onClick={(e) => {
-            e.stopPropagation();
-            onToggleLock(item.instanceId, !item.locked);
-          }}
-          className={`absolute bottom-[3px] right-[3px] p-1 rounded-[2px] transition-opacity cursor-pointer disabled:opacity-50 ${
-            item.locked
-              ? 'bg-black/65 text-[#DFC463] opacity-100'
-              : 'bg-black/65 text-slate-300 opacity-0 group-hover:opacity-100 hover:text-white'
-          }`}
+      {/* Top-Right Selection Checkmark */}
+      {isSelected && (
+        <span
+          aria-hidden="true"
+          className="absolute -top-1.5 -right-1.5 z-10 w-4 h-4 rounded-full bg-sky-400 text-[#0B0E14] flex items-center justify-center shadow ring-1 ring-[#0E121B]"
         >
-          {item.locked ? <Lock className="w-2.5 h-2.5" /> : <Unlock className="w-2.5 h-2.5" />}
-        </button>
-      </div>
+          <Check className="w-2.5 h-2.5 stroke-[3]" />
+        </span>
+      )}
 
-      {/* Compact 2-line label underneath icon */}
-      <div className="w-full mt-1.5 text-center">
-        <div className="text-[11px] font-medium text-slate-200 truncate leading-tight">
-          {item.name}
-        </div>
-        <div className="text-[10px] text-slate-400 font-mono tabular-nums truncate leading-tight mt-0.5 flex items-center justify-center gap-0.5">
-          {isUpgrade && (
-            <ArrowUpRight
-              className="w-2.5 h-2.5 text-emerald-400 shrink-0"
-              aria-label="Upgrade over existing Vault gear"
-            />
-          )}
-          <span className="truncate">{subLabel}</span>
-        </div>
-      </div>
+      {/* Subtle Bottom-Right Lock Toggle */}
+      <button
+        type="button"
+        disabled={busyLock}
+        aria-label={item.locked ? `Unlock ${item.name}` : `Lock ${item.name}`}
+        title={item.locked ? 'Locked (click to unlock)' : 'Unlocked (click to lock)'}
+        onClick={(e) => {
+          e.stopPropagation();
+          onToggleLock(item.instanceId, !item.locked);
+        }}
+        className={`absolute bottom-1 right-1 p-1 rounded-[2px] transition-opacity cursor-pointer disabled:opacity-50 ${
+          item.locked
+            ? 'bg-black/65 text-[#DFC463] opacity-100'
+            : 'bg-black/65 text-slate-300 opacity-0 group-hover:opacity-100 hover:text-white'
+        }`}
+      >
+        {item.locked ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
+      </button>
     </div>
   );
 }

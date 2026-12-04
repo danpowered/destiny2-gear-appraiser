@@ -1,28 +1,31 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import {
-  GraduationCap,
-  Lock,
+  PackageOpen,
   Search,
-  ShieldCheck,
-  Swords,
-  Unlock,
+  Sparkles,
+  Trash2,
 } from 'lucide-react';
 import type {
-  CombatMode,
   EvaluatedArmor,
   EvaluatedWeapon,
+  PlaySessionInfo,
 } from '../types/destiny.ts';
 import { GearDecisionBoard } from './GearDecisionBoard.tsx';
 
-type DropScope = 'postmaster_inventory' | 'postmaster' | 'unlocked_all';
+type TimeSpanPreset = 'session' | '6h' | '24h' | '3d' | '7d' | '30d' | 'postmaster_only';
 
 interface LatestDropsViewProps {
   evaluatedArmor: EvaluatedArmor[];
   evaluatedWeapons: EvaluatedWeapon[];
-  combatMode: CombatMode;
-  onCombatModeChange: (mode: CombatMode) => void;
-  coachMode: boolean;
-  onCoachModeChange: (next: boolean) => void;
+  lastSession?: PlaySessionInfo;
+  hasSnapshotHistory?: boolean;
+  vaultSource: 'demo' | 'live';
+  assumeMasterworked: boolean;
+  onAssumeMasterworkedChange: (next: boolean) => void;
+  shardOffTargetRolls: boolean;
+  onShardOffTargetChange: (next: boolean) => void;
+  hasEnabledTargets: boolean;
+  statTargetsPanel?: ReactNode;
   loadingProfile: boolean;
   busyLockIds: Set<string>;
   batchBusy: boolean;
@@ -37,33 +40,55 @@ const LOCATION_RANK: Record<string, number> = {
   Equipped: 3,
 };
 
-function compareInstanceRecency(aId: string, bId: string): number {
+function compareRecency(
+  a: { instanceId: string; lootedAt?: string },
+  b: { instanceId: string; lootedAt?: string }
+): number {
+  const ta = a.lootedAt ? Date.parse(a.lootedAt) : 0;
+  const tb = b.lootedAt ? Date.parse(b.lootedAt) : 0;
+  if (tb !== ta) return tb - ta;
   try {
-    const aBig = BigInt(aId);
-    const bBig = BigInt(bId);
+    const aBig = BigInt(a.instanceId);
+    const bBig = BigInt(b.instanceId);
     if (bBig > aBig) return 1;
     if (bBig < aBig) return -1;
     return 0;
   } catch {
-    return bId.localeCompare(aId);
+    return b.instanceId.localeCompare(a.instanceId);
   }
+}
+
+function formatRelativeTime(iso: string): string {
+  const diffMs = Math.max(0, Date.now() - Date.parse(iso));
+  const mins = Math.round(diffMs / 60_000);
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  const remMins = mins % 60;
+  if (hrs < 24) return remMins > 0 ? `${hrs}h ${remMins}m ago` : `${hrs}h ago`;
+  const days = Math.floor(hrs / 24);
+  return `${days}d ${hrs % 24}h ago`;
 }
 
 export function LatestDropsView({
   evaluatedArmor,
   evaluatedWeapons,
-  combatMode,
-  onCombatModeChange,
-  coachMode,
-  onCoachModeChange,
+  lastSession,
+  hasSnapshotHistory = true,
+  vaultSource,
+  assumeMasterworked,
+  onAssumeMasterworkedChange,
+  shardOffTargetRolls,
+  onShardOffTargetChange,
+  hasEnabledTargets,
+  statTargetsPanel,
   loadingProfile,
   busyLockIds,
   batchBusy,
   onToggleLock,
   onBatchLock,
 }: LatestDropsViewProps) {
-  const [scope, setScope] = useState<DropScope>('postmaster_inventory');
-  const [onlyUnlocked, setOnlyUnlocked] = useState(false);
+  const [timeSpan, setTimeSpan] = useState<TimeSpanPreset>('session');
+  const [includeUnlockedInventory, setIncludeUnlockedInventory] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState('');
 
   const postmasterCount = useMemo(() => {
@@ -73,20 +98,59 @@ export function LatestDropsView({
     );
   }, [evaluatedArmor, evaluatedWeapons]);
 
-  const matchesScope = (item: { location: string; locked: boolean }) => {
-    if (onlyUnlocked && item.locked) return false;
-    if (scope === 'postmaster') return item.location === 'Postmaster';
-    if (scope === 'postmaster_inventory') {
-      return item.location === 'Postmaster' || item.location === 'Inventory';
+  const cutoffMs = useMemo(() => {
+    const now = Date.now();
+    switch (timeSpan) {
+      case 'session':
+        return lastSession?.startedAt
+          ? Date.parse(lastSession.startedAt)
+          : now - 3 * 3600_000;
+      case '6h':
+        return now - 6 * 3600_000;
+      case '24h':
+        return now - 24 * 3600_000;
+      case '3d':
+        return now - 3 * 24 * 3600_000;
+      case '7d':
+        return now - 7 * 24 * 3600_000;
+      case '30d':
+        return now - 30 * 24 * 3600_000;
+      case 'postmaster_only':
+        return Number.POSITIVE_INFINITY;
     }
-    return item.location === 'Postmaster' || item.location === 'Inventory' || !item.locked;
+  }, [timeSpan, lastSession?.startedAt]);
+
+  const matchesLatestWindow = (item: {
+    location: string;
+    locked: boolean;
+    lootedAt?: string;
+    isBaseline?: boolean;
+  }) => {
+    // Postmaster items are ALWAYS "latest" as they haven't been decided on
+    if (item.location === 'Postmaster') return true;
+    if (timeSpan === 'postmaster_only') return false;
+
+    // Observed timestamp inside selected window (from Play Session / snapshot history / demo)
+    if (item.lootedAt && !item.isBaseline) {
+      const ts = Date.parse(item.lootedAt);
+      if (Number.isFinite(ts) && ts >= cutoffMs) {
+        return true;
+      }
+    }
+
+    // Optional fallback for unlocked Inventory items (especially useful on initial live sync baseline)
+    if (includeUnlockedInventory && item.location === 'Inventory' && !item.locked) {
+      return true;
+    }
+
+    return false;
   };
 
   const scopedWeapons = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return evaluatedWeapons
       .filter((w) => {
-        if (!matchesScope(w)) return false;
+        if (!matchesLatestWindow(w)) return false;
         if (q) {
           const perks = [...w.column3Perks, ...w.column4Perks].map((p) => p.name).join(' ');
           const hay = `${w.name} ${w.weaponType} ${w.damageType} ${w.location} ${perks}`.toLowerCase();
@@ -97,16 +161,15 @@ export function LatestDropsView({
       .sort((a, b) => {
         const locDiff = (LOCATION_RANK[a.location] ?? 9) - (LOCATION_RANK[b.location] ?? 9);
         if (locDiff !== 0) return locDiff;
-        if (a.locked !== b.locked) return a.locked ? 1 : -1;
-        return compareInstanceRecency(a.instanceId, b.instanceId);
+        return compareRecency(a, b);
       });
-  }, [evaluatedWeapons, scope, onlyUnlocked, searchQuery]);
+  }, [evaluatedWeapons, cutoffMs, timeSpan, includeUnlockedInventory, searchQuery]);
 
   const scopedArmor = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return evaluatedArmor
       .filter((a) => {
-        if (!matchesScope(a)) return false;
+        if (!matchesLatestWindow(a)) return false;
         if (q) {
           const hay = `${a.name} ${a.setName} ${a.archetype} ${a.slot} ${a.guardianClass} ${a.location}`.toLowerCase();
           if (!hay.includes(q)) return false;
@@ -116,140 +179,143 @@ export function LatestDropsView({
       .sort((a, b) => {
         const locDiff = (LOCATION_RANK[a.location] ?? 9) - (LOCATION_RANK[b.location] ?? 9);
         if (locDiff !== 0) return locDiff;
-        if (a.locked !== b.locked) return a.locked ? 1 : -1;
-        return compareInstanceRecency(a.instanceId, b.instanceId);
+        return compareRecency(a, b);
       });
-  }, [evaluatedArmor, scope, onlyUnlocked, searchQuery]);
+  }, [evaluatedArmor, cutoffMs, timeSpan, includeUnlockedInventory, searchQuery]);
 
-  const batchQueues = useMemo(() => {
-    const allScoped = [...scopedWeapons, ...scopedArmor];
-    const unlockedKeepers = allScoped
-      .filter((i) => i.verdictCategory === 'keep' && !i.locked)
-      .map((i) => ({ instanceId: i.instanceId, nextLocked: true }));
-    const lockedShards = allScoped
-      .filter((i) => (i.verdictCategory === 'shard' || i.verdictCategory === 'legacy') && i.locked)
-      .map((i) => ({ instanceId: i.instanceId, nextLocked: false }));
-    return { unlockedKeepers, lockedShards };
-  }, [scopedWeapons, scopedArmor]);
+  const activeWindowSummary = useMemo(() => {
+    if (timeSpan === 'postmaster_only') {
+      return 'Showing Postmaster items only';
+    }
+    if (timeSpan === 'session' && lastSession) {
+      const timeFormatted = new Date(lastSession.startedAt).toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      return `Last play session started ${formatRelativeTime(lastSession.startedAt)} (${timeFormatted}, ${lastSession.durationMinutes}m${lastSession.characterClass ? ` · ${lastSession.characterClass}` : ''}) → Now · Postmaster always included`;
+    }
+    const labelMap: Record<TimeSpanPreset, string> = {
+      session: 'Most recent play session → Now',
+      '6h': 'Last 6 hours',
+      '24h': 'Last 24 hours',
+      '3d': 'Last 3 days',
+      '7d': 'Last 7 days',
+      '30d': 'Last 30 days',
+      postmaster_only: 'Postmaster only',
+    };
+    return `${labelMap[timeSpan]} · Postmaster always included`;
+  }, [timeSpan, lastSession]);
 
   return (
     <div className="space-y-4">
-      {/* Fast-Call Toolbar */}
-      <div className="bg-[#131722] border border-white/10 rounded-lg p-3.5 space-y-3">
-        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2.5">
-            {/* Source Scope */}
-            <div className="inline-flex items-center p-1 bg-[#0B0E14] border border-white/10 rounded-md">
+      {/* Session & Time-Span Toolbar */}
+      <div className="bg-[#131722] border border-white/10 rounded-lg p-3.5 space-y-2.5">
+        <div className="flex flex-wrap xl:flex-nowrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Time Span Presets */}
+            <div className="inline-flex flex-wrap items-center p-0.5 bg-[#0B0E14] border border-white/10 rounded-md">
               {(
                 [
-                  { id: 'postmaster_inventory', label: 'Postmaster & Inventory' },
-                  { id: 'postmaster', label: `Postmaster (${postmasterCount})` },
-                  { id: 'unlocked_all', label: 'All Unlocked Drops' },
+                  { id: 'session', label: 'Last Session → Now' },
+                  { id: '6h', label: '6h' },
+                  { id: '24h', label: '24h' },
+                  { id: '3d', label: '3d' },
+                  { id: '7d', label: '7d' },
+                  { id: '30d', label: '30d' },
+                  { id: 'postmaster_only', label: `Postmaster (${postmasterCount})` },
                 ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setScope(opt.id)}
-                  className={`px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    scope === opt.id
-                      ? 'bg-[#1F2738] text-white'
-                      : 'text-slate-400 hover:text-white'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
+              ).map((opt) => {
+                const isActive = timeSpan === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setTimeSpan(opt.id)}
+                    className={`px-2 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      isActive
+                        ? 'bg-[#1F2738] text-white'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
             </div>
 
-            {/* PvE vs PvP */}
-            <div className="inline-flex items-center p-1 bg-[#0B0E14] border border-white/10 rounded-md">
-              <button
-                type="button"
-                onClick={() => onCombatModeChange('PvE')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  combatMode === 'PvE'
-                    ? 'bg-sky-500/20 text-sky-300'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                <ShieldCheck className="w-3.5 h-3.5" />
-                <span>PvE</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onCombatModeChange('PvP')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  combatMode === 'PvP'
-                    ? 'bg-rose-500/20 text-rose-300'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                <Swords className="w-3.5 h-3.5" />
-                <span>PvP</span>
-              </button>
-            </div>
-
-            {/* Coach Mode */}
+            {/* Filter Toggle Buttons on the same line */}
             <button
               type="button"
-              onClick={() => onCoachModeChange(!coachMode)}
-              aria-pressed={coachMode}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                coachMode
+              aria-pressed={assumeMasterworked}
+              onClick={() => onAssumeMasterworkedChange(!assumeMasterworked)}
+              title="Project masterwork stats (+5 to 3 lowest stats on Armor 3.0, +2 all on Legacy 2.0) onto unmasterworked armor so drops compare fairly against masterworked gear"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                assumeMasterworked
+                  ? 'bg-[#E5A93C]/15 border-[#E5A93C]/50 text-[#F5DC56]'
+                  : 'bg-[#0B0E14] border-white/10 text-slate-400 hover:text-white'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Assume Masterworked Armor</span>
+            </button>
+
+            <button
+              type="button"
+              aria-pressed={shardOffTargetRolls}
+              disabled={!hasEnabledTargets}
+              onClick={() => onShardOffTargetChange(!shardOffTargetRolls)}
+              title="Flag Armor 3.0 drops that don't match any enabled 3-stat target as Safe to Dismantle"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                shardOffTargetRolls && hasEnabledTargets
+                  ? 'bg-rose-500/15 border-rose-400/50 text-rose-200'
+                  : 'bg-[#0B0E14] border-white/10 text-slate-400 hover:text-white'
+              }`}
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Shard off-target stats rolls</span>
+            </button>
+
+            <button
+              type="button"
+              aria-pressed={includeUnlockedInventory}
+              onClick={() => setIncludeUnlockedInventory((v) => !v)}
+              title="Include unlocked items sitting in your character inventory even if they predate the selected time span"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                includeUnlockedInventory
                   ? 'bg-sky-500/15 border-sky-400/50 text-sky-200'
                   : 'bg-[#0B0E14] border-white/10 text-slate-400 hover:text-white'
               }`}
             >
-              <GraduationCap className="w-3.5 h-3.5" />
-              <span>Coach: {coachMode ? 'On' : 'Off'}</span>
+              <PackageOpen className="w-3.5 h-3.5" />
+              <span>Include unlocked inventory</span>
             </button>
-
-            <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs text-slate-300 bg-[#0B0E14] border border-white/10 rounded-md cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={onlyUnlocked}
-                onChange={(e) => setOnlyUnlocked(e.target.checked)}
-                className="rounded accent-sky-400"
-              />
-              <span>Unlocked only</span>
-            </label>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <div className="relative w-full sm:w-56">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search item, perk, set..."
-                className="w-full bg-[#0B0E14] border border-white/10 rounded-md pl-8 pr-3 py-1.5 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-sky-400"
-              />
-            </div>
-
-            <button
-              type="button"
-              disabled={batchQueues.unlockedKeepers.length === 0 || batchBusy}
-              onClick={() => onBatchLock(batchQueues.unlockedKeepers)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md bg-emerald-500/15 border border-emerald-500/40 text-emerald-200 hover:bg-emerald-500/25 transition-colors whitespace-nowrap shrink-0 disabled:opacity-40 cursor-pointer"
-            >
-              <Lock className="w-3.5 h-3.5" />
-              <span>Lock Keepers ({batchQueues.unlockedKeepers.length})</span>
-            </button>
-
-            <button
-              type="button"
-              disabled={batchQueues.lockedShards.length === 0 || batchBusy}
-              onClick={() => onBatchLock(batchQueues.lockedShards)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md bg-rose-500/15 border border-rose-500/40 text-rose-200 hover:bg-rose-500/25 transition-colors whitespace-nowrap shrink-0 disabled:opacity-40 cursor-pointer"
-            >
-              <Unlock className="w-3.5 h-3.5" />
-              <span>Unlock Trash ({batchQueues.lockedShards.length})</span>
-            </button>
+          <div className="relative w-full sm:w-48 shrink-0">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search item, perk, set..."
+              className="w-full bg-[#0B0E14] border border-white/10 rounded-md pl-8 pr-2.5 py-1.5 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-sky-400"
+            />
           </div>
         </div>
+
+        {/* Active Session & Time-Window Info Row */}
+        <div className="pt-2 border-t border-white/[0.06] flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
+          <span className="text-sky-300 font-medium">{activeWindowSummary}</span>
+          {vaultSource === 'live' && !hasSnapshotHistory && (
+            <span className="text-amber-300/90">
+              · First sync baseline recorded; new drops from future syncs are timestamped automatically.
+            </span>
+          )}
+        </div>
       </div>
+
+      {/* Multi-Target 3-Main-Stat Armor Profiles */}
+      {statTargetsPanel}
 
       {/* Two-Column Decision Board: Weapons (Left) & Armor (Right) */}
       {loadingProfile ? (
@@ -267,14 +333,12 @@ export function LatestDropsView({
           armor={scopedArmor}
           allWeapons={evaluatedWeapons}
           allArmor={evaluatedArmor}
-          coachMode={coachMode}
-          combatMode={combatMode}
           busyLockIds={busyLockIds}
           onToggleLock={onToggleLock}
           onBatchLock={onBatchLock}
           batchBusy={batchBusy}
-          emptyWeaponsMessage="No weapons in this drop filter."
-          emptyArmorMessage="No armor pieces in this drop filter."
+          emptyWeaponsMessage="No weapons in Postmaster or the selected time span."
+          emptyArmorMessage="No armor pieces in Postmaster or the selected time span."
         />
       )}
     </div>

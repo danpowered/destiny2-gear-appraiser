@@ -12,6 +12,7 @@ import {
 } from './server/bungie.ts';
 import { addLog, getLogs, getMemoryStats } from './server/logger.ts';
 import { getManifestBundle, getManifestStatus } from './server/manifest.ts';
+import { getWishlistBundle, getWishlistStatus } from './server/wishlist.ts';
 import {
   clearSessionCookie,
   getAndClearOAuthStateCookie,
@@ -277,6 +278,21 @@ async function startServer() {
     }
   });
 
+  // Community Wishlist (DIM voltron.txt) caching service
+  app.get('/api/destiny/wishlist', async (req, res) => {
+    try {
+      const shouldLoad = req.query.load === '1' || req.query.refresh === '1';
+      if (shouldLoad) {
+        await getWishlistBundle(req.query.refresh === '1');
+      }
+      const status = await getWishlistStatus();
+      res.json(status);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to inspect community wishlist';
+      res.status(500).json({ error: message });
+    }
+  });
+
   // Sanitized API diagnostics & log viewer route
   app.get('/api/diagnostics', async (req, res) => {
     const session = await getValidSession(req, res);
@@ -367,6 +383,11 @@ async function startServer() {
 
   app.listen(PORT, '0.0.0.0', () => {
     addLog('info', 'Server', `Destiny 2 Gear Appraiser listening on port ${PORT}`);
+    setTimeout(() => {
+      getWishlistBundle(false).catch(() => {
+        // Logged inside getWishlistBundle
+      });
+    }, 1500);
     if (isBungieConfigured()) {
       setTimeout(() => {
         getManifestBundle(false).catch(() => {

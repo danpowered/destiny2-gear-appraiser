@@ -1,11 +1,23 @@
 import type { GuardianProfile } from '../types/destiny.ts';
 
+const minsAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
+const hoursAgo = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
+const daysAgo = (d: number) => new Date(Date.now() - d * 24 * 3600_000).toISOString();
+
 export const DEMO_VAULT_PROFILE: GuardianProfile = {
   displayName: 'Aria-7#4821 (Sandbox)',
   membershipType: 3,
   membershipId: 'demo-4611686018467291042',
   source: 'demo',
   fetchedAt: new Date().toISOString(),
+  hasSnapshotHistory: true,
+  lastSession: {
+    startedAt: minsAgo(150),
+    endedAt: minsAgo(8),
+    durationMinutes: 142,
+    characterClass: 'Titan',
+    source: 'demo',
+  },
   characters: [
     { characterId: 'char-titan', guardianClass: 'Titan', light: 2042 },
     { characterId: 'char-hunter', guardianClass: 'Hunter', light: 2040 },
@@ -38,6 +50,7 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
       masterworked: false,
       location: 'Postmaster',
       characterId: 'char-titan',
+      lootedAt: minsAgo(18),
     },
     {
       instanceId: '900902',
@@ -64,6 +77,7 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
       masterworked: false,
       location: 'Postmaster',
       characterId: 'char-titan',
+      lootedAt: minsAgo(36),
     },
     {
       instanceId: '900903',
@@ -90,6 +104,7 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
       masterworked: false,
       location: 'Postmaster',
       characterId: 'char-warlock',
+      lootedAt: minsAgo(55),
     },
     {
       instanceId: '900904',
@@ -116,6 +131,7 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
       masterworked: false,
       location: 'Inventory',
       characterId: 'char-hunter',
+      lootedAt: minsAgo(75),
     },
     // --- TITAN: BUSHIDO GAUNTLETS (Pareto Dominance & Set Bonus showcase) ---
     {
@@ -137,7 +153,7 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
         fourPieceName: 'Unrelenting Edge',
         fourPieceDesc: 'Weapon final blows shortly after swapping grant sustained damage resistance.',
       },
-      stats: { weapons: 30, health: 4, class: 8, grenade: 25, melee: 4, super: 4, total: 75 },
+      stats: { weapons: 30, health: 9, class: 8, grenade: 25, melee: 9, super: 9, total: 90 },
       archetype: 'Gunner',
       locked: true,
       masterworked: true,
@@ -216,7 +232,7 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
         fourPieceName: 'Disruptive Payload',
         fourPieceDesc: 'Breaking shields or defeating majors with Kinetic weapons emits a disorienting shockwave.',
       },
-      stats: { weapons: 12, health: 5, class: 4, grenade: 5, melee: 22, super: 26, total: 74 },
+      stats: { weapons: 12, health: 10, class: 9, grenade: 10, melee: 22, super: 26, total: 89 },
       archetype: 'Paragon',
       locked: true,
       masterworked: true,
@@ -262,7 +278,7 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
       armorTier: 0,
       hasTuningSlot: false,
       setName: 'Legacy 2.0',
-      stats: { weapons: 4, health: 22, class: 10, grenade: 20, melee: 6, super: 6, total: 68 },
+      stats: { weapons: 6, health: 24, class: 12, grenade: 22, melee: 8, super: 8, total: 80 },
       archetype: 'Legacy',
       locked: true,
       masterworked: true,
@@ -290,7 +306,7 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
         fourPieceName: 'Ammo Economy',
         fourPieceDesc: 'Multikills have a high chance to generate bonus Special or Heavy ammo progress.',
       },
-      stats: { weapons: 24, health: 4, class: 27, grenade: 10, melee: 4, super: 6, total: 75 },
+      stats: { weapons: 24, health: 9, class: 27, grenade: 10, melee: 9, super: 11, total: 90 },
       archetype: 'Specialist',
       locked: true,
       masterworked: true,
@@ -422,7 +438,7 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
         fourPieceName: 'Kinetic Surge',
         fourPieceDesc: 'Splash and explosive final blows periodically grant restoration energy.',
       },
-      stats: { weapons: 10, health: 4, class: 6, grenade: 29, melee: 4, super: 22, total: 75 },
+      stats: { weapons: 15, health: 9, class: 11, grenade: 29, melee: 4, super: 22, total: 90 },
       archetype: 'Grenadier',
       locked: true,
       masterworked: true,
@@ -454,6 +470,7 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
       masterworked: false,
       location: 'Vault',
       characterId: 'char-warlock',
+      lootedAt: hoursAgo(14),
     },
     {
       instanceId: '900303',
@@ -499,9 +516,19 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
         { name: 'Frenzy', description: 'Extended combat boosts damage and reload.', column: 4 },
       ],
       originTrait: 'Dark Ether Reaper',
+      communityMatches: [
+        {
+          source: 'DIM Community Wishlist (voltron.txt)',
+          matchType: 'traits',
+          tags: ['PvE', 'Arc-Build'],
+          notes: 'Eddy Current + Jolting Feedback chains Arc Jolt effortlessly while Amplified.',
+          matchedPerks: ['Eddy Current', 'Jolting Feedback'],
+        },
+      ],
       locked: false,
       location: 'Postmaster',
       characterId: 'char-warlock',
+      lootedAt: minsAgo(24),
     },
     {
       instanceId: '800902',
@@ -526,6 +553,7 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
       locked: false,
       location: 'Postmaster',
       characterId: 'char-titan',
+      lootedAt: minsAgo(48),
     },
     {
       instanceId: '800903',
@@ -550,6 +578,7 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
       locked: false,
       location: 'Inventory',
       characterId: 'char-hunter',
+      lootedAt: minsAgo(95),
     },
     // --- MULTI-PERK TIER 5 COMPRESSION + DUPLICATE ---
     {
@@ -576,6 +605,15 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
         { name: 'Target Lock', description: 'Sustained hits raise damage.', column: 4 },
       ],
       originTrait: 'Bray Legacy',
+      communityMatches: [
+        {
+          source: 'DIM Community Wishlist (voltron.txt)',
+          matchType: 'exact',
+          tags: ['PvE', 'PvP', 'EndGame'],
+          notes: 'Heal Clip + Incandescent/Chaos Reshaped for Endgame PvE; Lone Wolf + Target Lock for Crucible.',
+          matchedPerks: ['Heal Clip', 'Incandescent'],
+        },
+      ],
       locked: true,
       location: 'Equipped',
       characterId: 'char-titan',
@@ -594,15 +632,16 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
       crafted: false,
       enhanced: false,
       column3Perks: [
-        { name: 'Subsistence', description: 'Kills partially refill mag.', column: 3, isActive: true },
+        { name: 'Demolitionist', description: 'Kills generate grenade energy.', column: 3, isActive: true },
       ],
       column4Perks: [
-        { name: 'Frenzy', description: 'Combat grants damage & reload.', column: 4, isActive: true },
+        { name: 'Incandescent', description: 'Solar kills spread Scorch.', column: 4, isActive: true },
       ],
       originTrait: 'Bray Legacy',
       locked: true,
       location: 'Vault',
       characterId: 'char-titan',
+      lootedAt: daysAgo(2),
     },
 
     // --- HAND CANNON DUPLICATE GROUP (PvE God Roll + PvP Roll + Trash Duplicate) ---
@@ -628,6 +667,15 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
         { name: 'Frenzy', description: 'Extended combat boosts damage.', column: 4 },
       ],
       originTrait: 'Roar of Battle',
+      communityMatches: [
+        {
+          source: 'DIM Community Wishlist (voltron.txt)',
+          matchType: 'exact',
+          tags: ['PvE', 'Stasis-Build'],
+          notes: 'Rimestealer + Headstone turns precision kills into Frost Armor and Stasis crystals.',
+          matchedPerks: ['Rimestealer', 'Headstone'],
+        },
+      ],
       locked: true,
       location: 'Vault',
       characterId: 'char-hunter',
@@ -652,6 +700,15 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
         { name: 'Opening Shot', description: 'Boosts range and accuracy on initial shot.', column: 4, isActive: true },
       ],
       originTrait: 'Roar of Battle',
+      communityMatches: [
+        {
+          source: 'DIM Community Wishlist (voltron.txt)',
+          matchType: 'exact',
+          tags: ['PvP', 'M+KB', 'Controller'],
+          notes: 'Keep Away + Opening Shot maximizes 140rpm Hand Cannon consistency in Trials & Crucible.',
+          matchedPerks: ['Keep Away', 'Opening Shot'],
+        },
+      ],
       locked: true,
       location: 'Inventory',
       characterId: 'char-hunter',
@@ -702,6 +759,15 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
         { name: 'Bait and Switch', description: '3-weapon hits grant +30% damage.', column: 4, isActive: true },
       ],
       originTrait: 'Explosive Pact',
+      communityMatches: [
+        {
+          source: 'DIM Community Wishlist (voltron.txt)',
+          matchType: 'exact',
+          tags: ['PvE', 'Raid', 'Boss-DPS'],
+          notes: 'Reconstruction + Bait and Switch remains a premier raid boss damage Rocket Launcher roll.',
+          matchedPerks: ['Reconstruction', 'Bait and Switch'],
+        },
+      ],
       locked: true,
       location: 'Equipped',
       characterId: 'char-warlock',
@@ -755,6 +821,7 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
       locked: false,
       location: 'Vault',
       characterId: 'char-titan',
+      lootedAt: hoursAgo(8),
     },
   ],
 };

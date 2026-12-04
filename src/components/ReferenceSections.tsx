@@ -98,6 +98,42 @@ export function ReferenceSections() {
             </div>
           </div>
         </div>
+
+        {/* Recommended 3-Stat Armor Targets & Weapon Community Meta Guide */}
+        <div className="mt-6 grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="bg-[#131722] border border-white/10 rounded-lg p-5 space-y-2">
+            <h3 className="text-sm font-semibold text-sky-300">
+              Recommended PvE 3-Stat Armor Targets
+            </h3>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              Prioritize <strong className="text-white">Weapons · Super · Grenade</strong> (or{' '}
+              <strong className="text-white">Weapons · Class · Super</strong>,{' '}
+              <strong className="text-white">Weapons · Melee · Super</strong>) to push past 100+ breakpoints for boss weapon damage, Super cycling, and ability uptime.{' '}
+              <strong className="text-slate-200">Health</strong> is generally lowest priority in PvE.
+            </p>
+          </div>
+
+          <div className="bg-[#131722] border border-white/10 rounded-lg p-5 space-y-2">
+            <h3 className="text-sm font-semibold text-rose-300">
+              Recommended PvP 3-Stat Armor Targets
+            </h3>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              Prioritize <strong className="text-white">Health · Weapons · Class</strong> (or{' '}
+              <strong className="text-white">Health · Weapons · Super</strong>). High{' '}
+              <strong className="text-slate-200">Health</strong> accelerates shield recovery and flinch resistance in Crucible duels, while{' '}
+              <strong className="text-slate-200">Weapons</strong> and <strong className="text-slate-200">Class</strong> keep TTK and class-ability uptime consistent.
+            </p>
+          </div>
+
+          <div className="bg-[#131722] border border-white/10 rounded-lg p-5 space-y-2">
+            <h3 className="text-sm font-semibold text-emerald-300">
+              Community Weapon Meta (voltron.txt)
+            </h3>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              Live weapons are matched against the community-curated <strong className="text-white">DIM voltron.txt</strong> wishlist (including Enhanced perk equivalence) alongside 135+ PvE, PvP, and buildcraft synergies. Duplicates with distinct viable rolls go to <strong className="text-slate-200">Needs Review</strong> so interesting alternatives are never flagged Safe to Dismantle.
+            </p>
+          </div>
+        </div>
       </section>
     </div>
   );

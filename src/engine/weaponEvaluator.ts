@@ -1,5 +1,5 @@
 import type {
-  CombatMode,
+  CommunityRollMatch,
   EvaluatedWeapon,
   WeaponCleanupOptions,
   WeaponItem,
@@ -10,79 +10,214 @@ export const DEFAULT_WEAPON_CLEANUP_OPTIONS: WeaponCleanupOptions = {
   minWeaponTier: 1,
   keepSeparatePvpRoll: true,
   shardNeedsReview: false,
+  useCommunityWishlist: true,
 };
 
+type PerkRole = 'reload_energy' | 'damage_verb' | 'pvp_duel' | 'meta_utility';
+
 interface PerkMeta {
-  category: 'reload_energy' | 'damage_verb' | 'pvp_duel';
+  roles: PerkRole[];
   plainEnglish: string;
 }
 
 const PERK_DB: Record<string, PerkMeta> = {
-  // PvE Reload / Energy / Economy (Col 3)
-  outlaw: { category: 'reload_energy', plainEnglish: 'Precision kills grant lightning-fast reload speed.' },
-  subsistence: { category: 'reload_energy', plainEnglish: 'Kills partially refill the magazine straight from reserves.' },
-  'envious assassin': { category: 'reload_energy', plainEnglish: 'Kills with other weapons overflow this weapon’s magazine.' },
-  'envious arsenal': { category: 'reload_energy', plainEnglish: 'Dealing damage with both other weapons reloads this gun from reserves.' },
-  demolitionist: { category: 'reload_energy', plainEnglish: 'Kills recharge your grenade; throwing a grenade reloads this weapon.' },
-  pugilist: { category: 'reload_energy', plainEnglish: 'Kills restore melee energy; melee hits grant bonus handling.' },
-  strategist: { category: 'reload_energy', plainEnglish: 'Kills restore class ability energy; using class ability improves stability.' },
-  'rapid hit': { category: 'reload_energy', plainEnglish: 'Rapid precision hits stack stability and reload speed.' },
-  reconstruction: { category: 'reload_energy', plainEnglish: 'Slowly auto-reloads up to double the magazine capacity over time.' },
-  'auto-loading holster': { category: 'reload_energy', plainEnglish: 'Automatically reloads the weapon after a brief time stowed.' },
-  'heal clip': { category: 'reload_energy', plainEnglish: 'Reloading shortly after a kill heals you and nearby allies with Cure.' },
-  overflow: { category: 'reload_energy', plainEnglish: 'Picking up Special or Heavy ammo doubles the magazine size.' },
-  'stats for all': { category: 'reload_energy', plainEnglish: 'Hitting 3 separate targets boosts handling, stability, range, and reload.' },
-  'enlightened action': { category: 'reload_energy', plainEnglish: 'Dealing damage stacks faster reload speed and handling.' },
-  'rewind rounds': { category: 'reload_energy', plainEnglish: 'Refills the magazine from reserves based on shots landed.' },
-  'triple tap': { category: 'reload_energy', plainEnglish: 'Rapid precision hits return 1 round to the magazine for free.' },
-  "fourth time's the charm": { category: 'reload_energy', plainEnglish: 'Four rapid precision hits refund 2 rounds straight to the magazine.' },
-  rimestealer: { category: 'reload_energy', plainEnglish: 'Destroying Stasis crystals or frozen targets grants Frost Armor.' },
-  'attritional orbs': { category: 'reload_energy', plainEnglish: 'Sustained weapon hits spawn an Orb of Power right at the target.' },
-  'eddy current': { category: 'reload_energy', plainEnglish: 'Sprinting or being Amplified grants a massive reload and handling boost.' },
-  'clown cartridge': { category: 'reload_energy', plainEnglish: 'Reloading randomly overflows the magazine up to 150% capacity.' },
+  // PvE Reload / Energy / Economy (Col 3 & Utility)
+  outlaw: { roles: ['reload_energy'], plainEnglish: 'Precision kills grant lightning-fast reload speed.' },
+  subsistence: { roles: ['reload_energy'], plainEnglish: 'Kills partially refill the magazine straight from reserves.' },
+  'envious assassin': { roles: ['reload_energy'], plainEnglish: 'Kills with other weapons overflow this weapon’s magazine.' },
+  'envious arsenal': { roles: ['reload_energy'], plainEnglish: 'Dealing damage with both other weapons reloads this gun from reserves.' },
+  demolitionist: { roles: ['reload_energy'], plainEnglish: 'Kills recharge your grenade; throwing a grenade reloads this weapon.' },
+  pugilist: { roles: ['reload_energy'], plainEnglish: 'Kills restore melee energy; melee hits grant bonus handling.' },
+  strategist: { roles: ['reload_energy'], plainEnglish: 'Kills restore class ability energy; using class ability improves stability.' },
+  wellspring: { roles: ['reload_energy'], plainEnglish: 'Kills generate energy for all uncharged abilities.' },
+  'rapid hit': { roles: ['reload_energy', 'pvp_duel'], plainEnglish: 'Rapid precision hits stack stability and reload speed.' },
+  reconstruction: { roles: ['reload_energy'], plainEnglish: 'Slowly auto-reloads up to double the magazine capacity over time.' },
+  'auto-loading holster': { roles: ['reload_energy'], plainEnglish: 'Automatically reloads the weapon after a brief time stowed.' },
+  'heal clip': { roles: ['reload_energy', 'meta_utility'], plainEnglish: 'Reloading shortly after a kill heals you and nearby allies with Cure.' },
+  overflow: { roles: ['reload_energy'], plainEnglish: 'Picking up Special or Heavy ammo doubles the magazine size.' },
+  'stats for all': { roles: ['reload_energy'], plainEnglish: 'Hitting 3 separate targets boosts handling, stability, range, and reload.' },
+  'enlightened action': { roles: ['reload_energy'], plainEnglish: 'Dealing damage stacks faster reload speed and handling.' },
+  'rewind rounds': { roles: ['reload_energy'], plainEnglish: 'Refills the magazine from reserves based on shots landed.' },
+  'triple tap': { roles: ['reload_energy'], plainEnglish: 'Rapid precision hits return 1 round to the magazine for free.' },
+  "fourth time's the charm": { roles: ['reload_energy'], plainEnglish: 'Four rapid precision hits refund 2 rounds straight to the magazine.' },
+  rimestealer: { roles: ['reload_energy', 'meta_utility'], plainEnglish: 'Destroying Stasis crystals or frozen targets grants Frost Armor.' },
+  'attritional orbs': { roles: ['reload_energy', 'meta_utility'], plainEnglish: 'Sustained weapon hits spawn an Orb of Power right at the target.' },
+  'eddy current': { roles: ['reload_energy'], plainEnglish: 'Sprinting or being Amplified grants a massive reload and handling boost.' },
+  'clown cartridge': { roles: ['reload_energy'], plainEnglish: 'Reloading randomly overflows the magazine up to 150% capacity.' },
+  'ambitious assassin': { roles: ['reload_energy'], plainEnglish: 'Kills before reloading overflow the magazine based on rapid defeats.' },
+  'feeding frenzy': { roles: ['reload_energy'], plainEnglish: 'Rapid kills stack progressively faster reload speeds.' },
+  'field prep': { roles: ['reload_energy'], plainEnglish: 'Increases ammo reserves and grants lightning-fast reload while crouched.' },
+  'air trigger': { roles: ['reload_energy'], plainEnglish: 'Increases ammo reserves and boosts reload speed while airborne.' },
+  'impulse amplifier': { roles: ['reload_energy', 'pvp_duel'], plainEnglish: 'Massively increases projectile velocity and boosts reload speed.' },
+  'lead from gold': { roles: ['reload_energy', 'meta_utility'], plainEnglish: 'Picking up Heavy ammo also grants ammo for this weapon.' },
+  'shoot to loot': { roles: ['meta_utility'], plainEnglish: 'Shooting ammo bricks or Orbs of Power picks them up and reloads stowed guns.' },
+  discord: { roles: ['reload_energy', 'pvp_duel'], plainEnglish: 'Final blows with other guns refund ammo and grant ADS/accuracy bonuses.' },
+  deconstruct: { roles: ['reload_energy', 'damage_verb'], plainEnglish: 'Sustained hits refund ammo from thin air and deal bonus construct damage.' },
+  'loose change': { roles: ['reload_energy'], plainEnglish: 'Applying an elemental debuff boosts reload speed and aim assist.' },
+  slice: { roles: ['meta_utility', 'pvp_duel'], plainEnglish: 'Casting your class ability lets hits sever targets, cutting their damage.' },
+  'repulsor brace': { roles: ['meta_utility'], plainEnglish: 'Defeating Void-debuffed targets grants a protective Void Overshield.' },
+  'threat detector': { roles: ['reload_energy', 'pvp_duel'], plainEnglish: 'Boosts reload, stability, and handling when enemies are nearby.' },
+  'grave robber': { roles: ['reload_energy'], plainEnglish: 'Melee kills fully reload this weapon straight from reserves.' },
+  unrelenting: { roles: ['meta_utility'], plainEnglish: 'Rapid kills trigger health regeneration.' },
+  'beacon rounds': { roles: ['reload_energy'], plainEnglish: 'Kills cause projectiles to track targets aggressively.' },
+  'recycled energy': { roles: ['reload_energy'], plainEnglish: 'Reloading after kills refunds energy to your lowest-charged ability.' },
+  'relentless strikes': { roles: ['reload_energy'], plainEnglish: 'Three rapid light Sword hits refund 1 Sword ammo.' },
+  'tireless blade': { roles: ['reload_energy'], plainEnglish: 'Powered Sword kills refund 1 Sword ammo.' },
+  'danger zone': { roles: ['reload_energy'], plainEnglish: 'Being surrounded widens blast radius and lowers self-damage.' },
+  'compulsive reloader': { roles: ['reload_energy'], plainEnglish: 'Grants fast reload speed near the top of the magazine (synergizes with Chill Clip/Reservoir Burst).' },
 
-  // PvE Damage / Subclass Verb (Col 4)
-  'bait and switch': { category: 'damage_verb', plainEnglish: 'Hit a target with all 3 weapons to gain a massive +30% boss damage boost.' },
-  frenzy: { category: 'damage_verb', plainEnglish: 'Stay in combat for 12s to gain +15% damage plus maxed reload and handling.' },
-  'one for all': { category: 'damage_verb', plainEnglish: 'Hitting 3 separate enemies grants +35% weapon damage for 10 seconds.' },
-  incandescent: { category: 'damage_verb', plainEnglish: 'Solar kills spread Scorch to nearby enemies, triggering Ignitions.' },
-  'destabilizing rounds': { category: 'damage_verb', plainEnglish: 'Void kills pulse Volatile onto nearby targets for chain explosions.' },
-  'jolting feedback': { category: 'damage_verb', plainEnglish: 'Sustained hits automatically apply Arc Jolt without needing a reload.' },
-  voltshot: { category: 'damage_verb', plainEnglish: 'Reloading after a kill charges your next shot with Arc Jolt.' },
-  hatchling: { category: 'damage_verb', plainEnglish: 'Precision kills or rapid hits spawn Strand Threadlings to seek enemies.' },
-  headstone: { category: 'damage_verb', plainEnglish: 'Precision kills spawn a Stasis crystal for shatter damage and cooldowns.' },
-  'kill clip': { category: 'damage_verb', plainEnglish: 'Reloading after a kill grants +25% weapon damage.' },
-  rampage: { category: 'damage_verb', plainEnglish: 'Rapid kills stack up to +33% weapon damage.' },
-  surrounded: { category: 'damage_verb', plainEnglish: 'Grants +40% damage when 3 or more enemies are close by.' },
-  'precision instrument': { category: 'damage_verb', plainEnglish: 'Sustained hits stack precision damage up to +25% on bosses.' },
-  'explosive payload': { category: 'damage_verb', plainEnglish: 'Splits damage into an AoE blast with no range falloff on the explosion.' },
-  'kinetic tremors': { category: 'damage_verb', plainEnglish: 'Sustained Kinetic hits emit damaging shockwaves around the target.' },
-  'chill clip': { category: 'damage_verb', plainEnglish: 'Top-half magazine direct hits apply Stasis Slow and freeze Champions.' },
-  'master of arms': { category: 'damage_verb', plainEnglish: 'Kills with any weapon grant a quick +15% damage buff.' },
-  'vorpal weapon': { category: 'damage_verb', plainEnglish: 'Permanent bonus damage against bosses, vehicles, and Champions.' },
-  'desperate measures': { category: 'damage_verb', plainEnglish: 'Weapon or ability kills stack up to +30% bonus weapon damage.' },
-  'chaos reshaped': { category: 'damage_verb', plainEnglish: 'Staying in combat grants up to +35% damage and periodic healing pulses.' },
-  'rolling storm': { category: 'damage_verb', plainEnglish: 'Final blows build Bolt Charge stacks for explosive Arc lightning strikes.' },
-  'elemental honing': { category: 'damage_verb', plainEnglish: 'Dealing multiple elemental damage types stacks high bonus weapon damage.' },
+  // PvE Damage / Subclass Verb / Endgame DPS
+  'bait and switch': { roles: ['damage_verb'], plainEnglish: 'Hit a target with all 3 weapons to gain a massive +30% boss damage boost.' },
+  frenzy: { roles: ['damage_verb', 'reload_energy'], plainEnglish: 'Stay in combat for 12s to gain +15% damage plus maxed reload and handling.' },
+  'one for all': { roles: ['damage_verb'], plainEnglish: 'Hitting 3 separate enemies grants +35% weapon damage for 10 seconds.' },
+  incandescent: { roles: ['damage_verb'], plainEnglish: 'Solar kills spread Scorch to nearby enemies, triggering Ignitions.' },
+  'destabilizing rounds': { roles: ['damage_verb'], plainEnglish: 'Void kills pulse Volatile onto nearby targets for chain explosions.' },
+  'jolting feedback': { roles: ['damage_verb'], plainEnglish: 'Sustained hits automatically apply Arc Jolt without needing a reload.' },
+  voltshot: { roles: ['damage_verb'], plainEnglish: 'Reloading after a kill charges your next shot with Arc Jolt.' },
+  hatchling: { roles: ['damage_verb'], plainEnglish: 'Precision kills or rapid hits spawn Strand Threadlings to seek enemies.' },
+  headstone: { roles: ['damage_verb'], plainEnglish: 'Precision kills spawn a Stasis crystal for shatter damage and cooldowns.' },
+  'kill clip': { roles: ['damage_verb', 'pvp_duel'], plainEnglish: 'Reloading after a kill grants +25% weapon damage.' },
+  'multikill clip': { roles: ['damage_verb'], plainEnglish: 'Reloading after rapid kills stacks up to +50% weapon damage.' },
+  rampage: { roles: ['damage_verb'], plainEnglish: 'Rapid kills stack up to +33% weapon damage.' },
+  surrounded: { roles: ['damage_verb'], plainEnglish: 'Grants +40% damage when 3 or more enemies are close by.' },
+  'precision instrument': { roles: ['damage_verb', 'pvp_duel'], plainEnglish: 'Sustained hits stack precision damage up to +25% on bosses and tighten PvP TTK.' },
+  'explosive payload': { roles: ['damage_verb', 'pvp_duel'], plainEnglish: 'Splits damage into an AoE blast with reduced falloff and strong PvP flinch.' },
+  'kinetic tremors': { roles: ['damage_verb'], plainEnglish: 'Sustained Kinetic hits emit damaging shockwaves around the target.' },
+  'chill clip': { roles: ['damage_verb', 'meta_utility'], plainEnglish: 'Top-half magazine direct hits apply Stasis Slow and freeze Champions.' },
+  'master of arms': { roles: ['damage_verb', 'pvp_duel'], plainEnglish: 'Kills with any weapon grant a quick +15% damage buff.' },
+  'vorpal weapon': { roles: ['damage_verb'], plainEnglish: 'Permanent bonus damage against bosses, vehicles, and Champions.' },
+  'desperate measures': { roles: ['damage_verb', 'pvp_duel'], plainEnglish: 'Weapon or ability kills stack up to +30% bonus weapon damage.' },
+  'chaos reshaped': { roles: ['damage_verb'], plainEnglish: 'Staying in combat grants up to +35% damage and periodic healing pulses.' },
+  'rolling storm': { roles: ['damage_verb'], plainEnglish: 'Final blows build Bolt Charge stacks for explosive Arc lightning strikes.' },
+  'elemental honing': { roles: ['damage_verb'], plainEnglish: 'Dealing multiple elemental damage types stacks high bonus weapon damage.' },
+  'explosive light': { roles: ['damage_verb'], plainEnglish: 'Picking up Orbs of Power charges massive +25% Rocket/GL blast damage.' },
+  bipod: { roles: ['damage_verb', 'reload_energy'], plainEnglish: 'Doubles Rocket magazine and boosts reserves for sustained burst rotations.' },
+  'cascade point': { roles: ['damage_verb'], plainEnglish: 'Precision hits or kills with another weapon massively boost fire rate.' },
+  'controlled burst': { roles: ['damage_verb'], plainEnglish: 'Landing every Fusion bolt grants +20% damage and faster charge time.' },
+  'reservoir burst': { roles: ['damage_verb'], plainEnglish: 'Full-battery Fusion shots deal +25% damage and explode defeated enemies.' },
+  'chain reaction': { roles: ['damage_verb'], plainEnglish: 'Final blows create elemental AoE explosions for rapid add-clear.' },
+  firefly: { roles: ['damage_verb', 'reload_energy'], plainEnglish: 'Precision kills trigger Solar explosions and grant faster reload speed.' },
+  dragonfly: { roles: ['damage_verb'], plainEnglish: 'Precision kills trigger matching elemental AoE explosions.' },
+  'golden tricorn': { roles: ['damage_verb'], plainEnglish: 'Matching ability kills after a weapon kill grant a +50% damage buff.' },
+  'adrenaline junkie': { roles: ['damage_verb'], plainEnglish: 'Weapon or grenade kills stack up to +33% damage and handling.' },
+  swashbuckler: { roles: ['damage_verb'], plainEnglish: 'Melee kills immediately max out a +33% weapon damage bonus.' },
+  'one-two punch': { roles: ['damage_verb', 'meta_utility'], plainEnglish: 'Landing all Shotgun pellets massively multiplies your next melee hit.' },
+  'trench barrel': { roles: ['damage_verb'], plainEnglish: 'Melee hits boost Shotgun damage by +50% for the next 3 shots.' },
+  'close to melee': { roles: ['damage_verb'], plainEnglish: 'Glaive projectile kills boost Glaive melee damage by +30%.' },
+  'firing line': { roles: ['damage_verb'], plainEnglish: 'Standing near allies boosts precision boss damage by +20%.' },
+  'focused fury': { roles: ['damage_verb'], plainEnglish: 'Landing half the mag as precision hits grants +20% damage.' },
+  'high ground': { roles: ['damage_verb', 'pvp_duel'], plainEnglish: 'Damaging targets from elevation or rapid kills grants up to +25% damage.' },
+  'sword logic': { roles: ['damage_verb', 'pvp_duel'], plainEnglish: 'Kills grant escalating damage up to +50% against tougher enemies.' },
+  'paracausal affinity': { roles: ['damage_verb'], plainEnglish: 'Matching Light or Darkness kills grant +20% damage.' },
+  'collective action': { roles: ['damage_verb'], plainEnglish: 'Collecting elemental pickups grants +20% weapon damage.' },
+  redirection: { roles: ['damage_verb'], plainEnglish: 'Hits on minor enemies stack massive bonus damage against majors and bosses.' },
+  'withering gaze': { roles: ['damage_verb', 'meta_utility'], plainEnglish: 'Aiming briefly lets your next shot apply Void Weaken (+15% debuff).' },
+  'detonator beam': { roles: ['damage_verb'], plainEnglish: 'Sustained Trace Rifle hits build up an explosive AoE detonation.' },
+  onslaught: { roles: ['damage_verb', 'pvp_duel'], plainEnglish: 'Final blows ramp up fire rate and reload speed.' },
+  desperado: { roles: ['damage_verb', 'pvp_duel'], plainEnglish: 'Reloading after a precision kill dramatically boosts Pulse Rifle fire rate.' },
+  'whirlwind blade': { roles: ['damage_verb'], plainEnglish: 'Consecutive Sword strikes stack up to +30% boss damage.' },
+  'eager edge': { roles: ['meta_utility'], plainEnglish: 'Grants massive Sword lunge distance right after drawing — top movement utility.' },
+  'crystalline corpsebloom': { roles: ['damage_verb'], plainEnglish: 'Rapid precision or Stasis kills sprout damaging Stasis crystals.' },
+  'burning ambition': { roles: ['damage_verb'], plainEnglish: 'Sustained hits build Scorch onto tougher targets for Ignitions.' },
+  tear: { roles: ['damage_verb', 'meta_utility'], plainEnglish: 'Precision kills emit a Strand Sever pulse to weaken nearby enemies.' },
 
-  // PvP Duelling
-  'keep away': { category: 'pvp_duel', plainEnglish: 'When no enemies are within 15m, grants +10 Range and faster reload.' },
-  'lone wolf': { category: 'pvp_duel', plainEnglish: 'Boosts aim assist and Airborne Effectiveness; doubles when away from allies.' },
-  'zen moment': { category: 'pvp_duel', plainEnglish: 'Landing hits removes recoil and drastically cuts incoming flinch in duels.' },
-  'moving target': { category: 'pvp_duel', plainEnglish: 'Boosts aim assist and strafe speed while aiming down sights.' },
-  'opening shot': { category: 'pvp_duel', plainEnglish: 'Greatly increases range and accuracy on the opening shot of a duel.' },
-  'eye of the storm': { category: 'pvp_duel', plainEnglish: 'Boosts accuracy and handling as your health gets lower mid-gunfight.' },
-  headseeker: { category: 'pvp_duel', plainEnglish: 'Body shots increase precision damage and aim assist on the rest of the burst.' },
-  'snapshot sights': { category: 'pvp_duel', plainEnglish: 'Near-instant Aim Down Sights speed for snappy Crucible picks.' },
-  slideways: { category: 'pvp_duel', plainEnglish: 'Sliding partially reloads and boosts stability and handling.' },
-  slideshot: { category: 'pvp_duel', plainEnglish: 'Sliding reloads and grants a big burst of range and stability.' },
-  'dynamic sway reduction': { category: 'pvp_duel', plainEnglish: 'Continuously tightens accuracy and stability while holding the trigger.' },
-  rangefinder: { category: 'pvp_duel', plainEnglish: 'Increases zoom velocity and aim-assist falloff distance.' },
-  'closing time': { category: 'pvp_duel', plainEnglish: 'Bottom half of the magazine gains massive range, accuracy, and handling.' },
-  'target lock': { category: 'pvp_duel', plainEnglish: 'Staying on target increases damage to tighten TTK in PvP duels.' },
-  'tap the trigger': { category: 'pvp_duel', plainEnglish: 'Grants huge stability and accuracy on the initial trigger pull.' },
-  'to the pain': { category: 'pvp_duel', plainEnglish: 'Taking damage builds handling and aim assist until stowed.' },
+  // PvP Duelling & Consistency
+  'keep away': { roles: ['pvp_duel', 'reload_energy'], plainEnglish: 'When no enemies are within 15m, grants +10 Range and faster reload.' },
+  'lone wolf': { roles: ['pvp_duel'], plainEnglish: 'Boosts aim assist and Airborne Effectiveness; doubles when away from allies.' },
+  'zen moment': { roles: ['pvp_duel'], plainEnglish: 'Landing hits removes recoil and drastically cuts incoming flinch in duels.' },
+  'moving target': { roles: ['pvp_duel'], plainEnglish: 'Boosts aim assist and strafe speed while aiming down sights.' },
+  'opening shot': { roles: ['pvp_duel'], plainEnglish: 'Greatly increases range and accuracy on the opening shot of a duel.' },
+  'eye of the storm': { roles: ['pvp_duel'], plainEnglish: 'Boosts accuracy and handling as your health gets lower mid-gunfight.' },
+  headseeker: { roles: ['pvp_duel'], plainEnglish: 'Body shots increase precision damage and aim assist on the rest of the burst.' },
+  'snapshot sights': { roles: ['pvp_duel'], plainEnglish: 'Near-instant Aim Down Sights speed for snappy Crucible picks.' },
+  slideways: { roles: ['pvp_duel', 'reload_energy'], plainEnglish: 'Sliding partially reloads and boosts stability and handling.' },
+  slideshot: { roles: ['pvp_duel', 'reload_energy'], plainEnglish: 'Sliding reloads and grants a big burst of range and stability.' },
+  'dynamic sway reduction': { roles: ['pvp_duel'], plainEnglish: 'Continuously tightens accuracy and stability while holding the trigger.' },
+  rangefinder: { roles: ['pvp_duel'], plainEnglish: 'Increases zoom velocity and aim-assist falloff distance.' },
+  'closing time': { roles: ['pvp_duel'], plainEnglish: 'Bottom half of the magazine gains massive range, accuracy, and handling.' },
+  'target lock': { roles: ['pvp_duel', 'damage_verb'], plainEnglish: 'Staying on target increases damage to tighten TTK and melt tougher targets.' },
+  'tap the trigger': { roles: ['pvp_duel'], plainEnglish: 'Grants huge stability and accuracy on the initial trigger pull.' },
+  'to the pain': { roles: ['pvp_duel'], plainEnglish: 'Taking damage builds handling and aim assist until stowed.' },
+  'fragile focus': { roles: ['pvp_duel'], plainEnglish: 'Grants +20 Range until your shields break.' },
+  encore: { roles: ['pvp_duel'], plainEnglish: 'Kills boost range, stability, and accuracy for follow-up duels.' },
+  'perpetual motion': { roles: ['pvp_duel', 'reload_energy'], plainEnglish: 'Moving steadily grants bonus stability, handling, and reload speed.' },
+  'elemental capacitor': { roles: ['pvp_duel'], plainEnglish: 'Passively grants huge stability, handling, or reload based on your equipped Super.' },
+  quickdraw: { roles: ['pvp_duel'], plainEnglish: 'Near-instant weapon ready speed for cleanups and shotgun swaps.' },
+  'heating up': { roles: ['pvp_duel'], plainEnglish: 'Final blows sharpen accuracy and vertical recoil control.' },
+  'tunnel vision': { roles: ['pvp_duel'], plainEnglish: 'Reloading after a kill boosts aim assist and ADS speed.' },
+  'killing wind': { roles: ['pvp_duel'], plainEnglish: 'Kills grant bonus mobility, range, and handling.' },
+  'under pressure': { roles: ['pvp_duel'], plainEnglish: 'Bottom half of the magazine gains massive accuracy and stability.' },
+  'firmly planted': { roles: ['pvp_duel'], plainEnglish: 'Crouching dramatically improves accuracy, stability, and handling.' },
+  'offhand strike': { roles: ['pvp_duel'], plainEnglish: 'Final blows massively boost hip-fire range and accuracy.' },
+  'iron grip': { roles: ['pvp_duel'], plainEnglish: 'Grants +20 Stability at the cost of reload speed.' },
+  'iron reach': { roles: ['pvp_duel'], plainEnglish: 'Grants +20 Range at the cost of stability.' },
+  'box breathing': { roles: ['pvp_duel'], plainEnglish: 'Aiming briefly boosts precision damage to enable lethal Scout TTKs.' },
+  adagio: { roles: ['pvp_duel', 'damage_verb'], plainEnglish: 'Kills lower fire rate while boosting weapon damage and range.' },
+  'no distractions': { roles: ['pvp_duel'], plainEnglish: 'Aiming briefly cuts incoming flinch on Snipers and Scouts.' },
+  'high-impact reserves': { roles: ['pvp_duel', 'damage_verb'], plainEnglish: 'Rounds at the bottom of the magazine deal increased damage.' },
+  "archer's tempo": { roles: ['reload_energy', 'pvp_duel'], plainEnglish: 'Precision Bow hits dramatically speed up draw time.' },
+  'successful warm-up': { roles: ['damage_verb', 'pvp_duel'], plainEnglish: 'Kills speed up Bow draw time or Fusion charge time.' },
+  surplus: { roles: ['pvp_duel', 'reload_energy'], plainEnglish: 'Charged abilities boost handling, stability, and reload speed.' },
+  'barrel constrictor': { roles: ['pvp_duel'], plainEnglish: 'Final blows tighten Shotgun pellet spread for deeper OHK range.' },
 };
+
+// Iconic cross-column or buildcraft combos that don't strictly follow Reload+Damage
+const META_COMBO_PAIRS = new Set<string>([
+  'explosive payload|firefly',
+  'explosive payload|frenzy',
+  'explosive payload|incandescent',
+  'explosive payload|kinetic tremors',
+  'explosive payload|one for all',
+  'shoot to loot|kinetic tremors',
+  'shoot to loot|explosive payload',
+  'shoot to loot|dragonfly',
+  'shoot to loot|firefly',
+  'shoot to loot|incandescent',
+  'repulsor brace|destabilizing rounds',
+  'repulsor brace|frenzy',
+  'repulsor brace|withering gaze',
+  'slice|hatchling',
+  'slice|controlled burst',
+  'slice|frenzy',
+  'heal clip|incandescent',
+  'heal clip|kill clip',
+  'heal clip|frenzy',
+  'heal clip|onslaught',
+  'heal clip|desperate measures',
+  'demolitionist|adrenaline junkie',
+  'demolitionist|chill clip',
+  'pugilist|one-two punch',
+  'pugilist|swashbuckler',
+  'grave robber|one-two punch',
+  'grave robber|trench barrel',
+  'threat detector|surrounded',
+  'threat detector|trench barrel',
+  'threat detector|one-two punch',
+  'threat detector|incandescent',
+  'reconstruction|chill clip',
+  'envious assassin|chill clip',
+  'auto-loading holster|chill clip',
+  'impulse amplifier|chill clip',
+  'compulsive reloader|chill clip',
+  'compulsive reloader|reservoir burst',
+  'under pressure|closing time',
+  'under pressure|high-impact reserves',
+  "archer's tempo|successful warm-up",
+  "archer's tempo|incandescent",
+  "archer's tempo|explosive head",
+  'relentless strikes|whirlwind blade',
+  'relentless strikes|surrounded',
+  'discord|chain reaction',
+  'discord|harmony',
+  'beacon rounds|chain reaction',
+  'beacon rounds|chill clip',
+  'air trigger|chill clip',
+  'air trigger|bait and switch',
+  'air trigger|explosive light',
+  'rimestealer|headstone',
+  'rimestealer|chill clip',
+  'rimestealer|crystalline corpsebloom',
+]);
 
 function normalizePerk(name: string): string {
   return name.replace(/^enhanced\s+/i, '').trim().toLowerCase();
@@ -92,10 +227,34 @@ function lookupPerk(name: string): PerkMeta | undefined {
   return PERK_DB[normalizePerk(name)];
 }
 
+function hasRole(meta: PerkMeta | undefined, role: PerkRole): boolean {
+  return meta ? meta.roles.includes(role) : false;
+}
+
+function isCommunityPvpMatch(m: CommunityRollMatch): boolean {
+  const hay = `${m.tags.join(' ')} ${m.notes ?? ''}`.toLowerCase();
+  return /\bpvp\b|\bcrucible\b|\btrials\b/.test(hay);
+}
+
+function isCommunityPveMatch(m: CommunityRollMatch): boolean {
+  const hay = `${m.tags.join(' ')} ${m.notes ?? ''}`.toLowerCase();
+  if (/\bpve\b|\bendgame\b|\braid\b|\bgm\b|\bdungeon\b|\badd\b|\bboss\b|\bdps\b/.test(hay)) {
+    return true;
+  }
+  return !isCommunityPvpMatch(m);
+}
+
 interface ComboAnalysis {
   hasPveSynergy: boolean;
   hasPvpDuelling: boolean;
+  hasMetaUtility: boolean;
   hasMultiPerkCompression: boolean;
+  hasCommunityMatch: boolean;
+  hasExactCommunityMatch: boolean;
+  hasCommunityTrashOnly: boolean;
+  bestCommunityMatch?: CommunityRollMatch;
+  communityPve: boolean;
+  communityPvp: boolean;
   pveScore: number;
   pvpScore: number;
   bestPveLabel?: string;
@@ -104,9 +263,10 @@ interface ComboAnalysis {
   perkNotes: string[];
 }
 
-function analyzeWeaponPerks(weapon: WeaponItem): ComboAnalysis {
+function analyzeWeaponPerks(weapon: WeaponItem, useCommunityWishlist: boolean): ComboAnalysis {
   const c3 = weapon.column3Perks;
   const c4 = weapon.column4Perks;
+  const isSword = weapon.weaponType.toLowerCase().includes('sword');
 
   let bestPveScore = 0;
   let bestPveLabel: string | undefined;
@@ -115,17 +275,39 @@ function analyzeWeaponPerks(weapon: WeaponItem): ComboAnalysis {
 
   let pveCombosCount = 0;
   let pvpCombosCount = 0;
+  let hasMetaUtility = false;
 
   for (const p3 of c3) {
+    const n3 = normalizePerk(p3.name);
     const m3 = lookupPerk(p3.name);
     for (const p4 of c4) {
+      const n4 = normalizePerk(p4.name);
       const m4 = lookupPerk(p4.name);
+      const pairKey = `${n3}|${n4}`;
+      const reversePairKey = `${n4}|${n3}`;
+      const isNamedMetaPair = META_COMBO_PAIRS.has(pairKey) || META_COMBO_PAIRS.has(reversePairKey);
 
       let pvePts = 0;
-      if (m3?.category === 'reload_energy' && m4?.category === 'damage_verb') {
+      if (isNamedMetaPair) {
+        pvePts = 97;
+        pveCombosCount++;
+        hasMetaUtility = true;
+      } else if (hasRole(m3, 'reload_energy') && hasRole(m4, 'damage_verb')) {
         pvePts = 95;
         pveCombosCount++;
-      } else if (m3?.category === 'reload_energy' || m4?.category === 'damage_verb') {
+      } else if (hasRole(m3, 'meta_utility') && hasRole(m4, 'damage_verb')) {
+        pvePts = 92;
+        pveCombosCount++;
+        hasMetaUtility = true;
+      } else if (hasRole(m3, 'reload_energy') && hasRole(m4, 'meta_utility')) {
+        pvePts = 90;
+        pveCombosCount++;
+        hasMetaUtility = true;
+      } else if (isSword && (n3 === 'eager edge' || n4 === 'eager edge')) {
+        pvePts = 94;
+        pveCombosCount++;
+        hasMetaUtility = true;
+      } else if (hasRole(m3, 'reload_energy') || hasRole(m4, 'damage_verb') || hasRole(m3, 'meta_utility') || hasRole(m4, 'meta_utility')) {
         pvePts = 55;
       }
 
@@ -135,10 +317,10 @@ function analyzeWeaponPerks(weapon: WeaponItem): ComboAnalysis {
       }
 
       let pvpPts = 0;
-      if (m3?.category === 'pvp_duel' && m4?.category === 'pvp_duel') {
+      if (hasRole(m3, 'pvp_duel') && hasRole(m4, 'pvp_duel')) {
         pvpPts = 92;
         pvpCombosCount++;
-      } else if (m3?.category === 'pvp_duel' || m4?.category === 'pvp_duel') {
+      } else if (hasRole(m3, 'pvp_duel') || hasRole(m4, 'pvp_duel')) {
         pvpPts = 50;
       }
 
@@ -149,24 +331,72 @@ function analyzeWeaponPerks(weapon: WeaponItem): ComboAnalysis {
     }
   }
 
+  // Community Wishlist signals (DIM voltron.txt)
+  const rawCommunity = useCommunityWishlist ? weapon.communityMatches ?? [] : [];
+  const goodCommunity = rawCommunity.filter((m) => m.matchType === 'exact' || m.matchType === 'traits');
+  const trashCommunity = rawCommunity.filter((m) => m.matchType === 'trash');
+  const bestCommunityMatch = goodCommunity[0];
+  const hasCommunityMatch = goodCommunity.length > 0;
+  const hasExactCommunityMatch = goodCommunity.some((m) => m.matchType === 'exact');
+  const hasCommunityTrashOnly = !hasCommunityMatch && trashCommunity.length > 0;
+
+  let communityPve = false;
+  let communityPvp = false;
+  let communityPveBonus = 0;
+  let communityPvpBonus = 0;
+
+  for (const cm of goodCommunity) {
+    const pts = cm.matchType === 'exact' ? 125 : 105;
+    if (isCommunityPvpMatch(cm)) {
+      communityPvp = true;
+      communityPvpBonus = Math.max(communityPvpBonus, pts);
+    }
+    if (isCommunityPveMatch(cm)) {
+      communityPve = true;
+      communityPveBonus = Math.max(communityPveBonus, pts);
+    }
+  }
+
+  if (bestCommunityMatch && bestCommunityMatch.matchedPerks.length >= 2) {
+    const label = `${bestCommunityMatch.matchedPerks[0]} + ${bestCommunityMatch.matchedPerks[1]}`;
+    if (communityPve && !bestPveLabel) bestPveLabel = label;
+    if (communityPvp && !bestPvpLabel) bestPvpLabel = label;
+  }
+
   const tierBonus = weapon.weaponTier * 8 + (weapon.enhanced || weapon.crafted ? 6 : 0);
   const hasMultiPerkCompression =
     (weapon.weaponTier >= 4 || c3.length >= 2 || c4.length >= 2) &&
     c3.length + c4.length >= 4 &&
-    (pveCombosCount >= 1 || pvpCombosCount >= 1) &&
-    (bestPveScore >= 90 || bestPvpScore >= 90);
+    (pveCombosCount >= 1 || pvpCombosCount >= 1 || hasCommunityMatch) &&
+    (bestPveScore >= 90 || bestPvpScore >= 90 || hasCommunityMatch);
 
   const roleTags: string[] = [];
-  if (bestPveScore >= 90) {
-    roleTags.push('PvE Workhorse');
-    const hasVerb = c4.some((p) =>
-      ['incandescent', 'destabilizing rounds', 'jolting feedback', 'voltshot', 'hatchling', 'headstone', 'chill clip', 'rolling storm'].includes(
-        normalizePerk(p.name)
-      )
-    );
-    if (hasVerb) roleTags.push('Subclass Synergy');
+  if (hasCommunityMatch) {
+    roleTags.push(hasExactCommunityMatch ? 'Community God Roll' : 'Community Roll (Traits)');
+    for (const tag of bestCommunityMatch?.tags ?? []) {
+      if (!roleTags.includes(tag) && roleTags.length < 4) {
+        roleTags.push(tag);
+      }
+    }
   }
-  if (bestPvpScore >= 90) {
+  if (bestPveScore >= 90) {
+    if (!roleTags.includes('PvE Workhorse')) roleTags.push('PvE Workhorse');
+    const hasVerb = c4.some((p) =>
+      [
+        'incandescent',
+        'destabilizing rounds',
+        'jolting feedback',
+        'voltshot',
+        'hatchling',
+        'headstone',
+        'chill clip',
+        'rolling storm',
+        'crystalline corpsebloom',
+      ].includes(normalizePerk(p.name))
+    );
+    if (hasVerb && !roleTags.includes('Subclass Synergy')) roleTags.push('Subclass Synergy');
+  }
+  if (bestPvpScore >= 90 && !roleTags.includes('PvP Duelling')) {
     roleTags.push('PvP Duelling');
   }
   if (hasMultiPerkCompression) {
@@ -174,6 +404,23 @@ function analyzeWeaponPerks(weapon: WeaponItem): ComboAnalysis {
   }
 
   const perkNotes: string[] = [];
+  if (bestCommunityMatch) {
+    const tagSuffix = bestCommunityMatch.tags.length > 0 ? ` [${bestCommunityMatch.tags.join(', ')}]` : '';
+    if (bestCommunityMatch.notes) {
+      perkNotes.push(`Community Note${tagSuffix}: ${bestCommunityMatch.notes}`);
+    } else {
+      perkNotes.push(
+        `${bestCommunityMatch.source}${tagSuffix}: ${
+          bestCommunityMatch.matchType === 'exact'
+            ? 'Full perk wishlist match.'
+            : 'Core Column 3 + Column 4 trait match.'
+        }`
+      );
+    }
+  } else if (hasCommunityTrashOnly && trashCommunity[0]?.notes) {
+    perkNotes.push(`Community Flag: ${trashCommunity[0].notes}`);
+  }
+
   const seenNote = new Set<string>();
   for (const p of [...c3, ...c4]) {
     const clean = p.name;
@@ -188,11 +435,18 @@ function analyzeWeaponPerks(weapon: WeaponItem): ComboAnalysis {
   }
 
   return {
-    hasPveSynergy: bestPveScore >= 90,
-    hasPvpDuelling: bestPvpScore >= 90,
+    hasPveSynergy: bestPveScore >= 90 || communityPve,
+    hasPvpDuelling: bestPvpScore >= 90 || communityPvp,
+    hasMetaUtility,
     hasMultiPerkCompression,
-    pveScore: bestPveScore + tierBonus + (hasMultiPerkCompression ? 25 : 0),
-    pvpScore: bestPvpScore + tierBonus + (hasMultiPerkCompression ? 20 : 0),
+    hasCommunityMatch,
+    hasExactCommunityMatch,
+    hasCommunityTrashOnly,
+    bestCommunityMatch,
+    communityPve,
+    communityPvp,
+    pveScore: bestPveScore + communityPveBonus + tierBonus + (hasMultiPerkCompression ? 25 : 0),
+    pvpScore: bestPvpScore + communityPvpBonus + tierBonus + (hasMultiPerkCompression ? 20 : 0),
     bestPveLabel,
     bestPvpLabel,
     roleTags,
@@ -200,9 +454,20 @@ function analyzeWeaponPerks(weapon: WeaponItem): ComboAnalysis {
   };
 }
 
+function isPerkSubset(candidate: WeaponItem, keeper: WeaponItem): boolean {
+  const keeperC3 = new Set(keeper.column3Perks.map((p) => normalizePerk(p.name)));
+  const keeperC4 = new Set(keeper.column4Perks.map((p) => normalizePerk(p.name)));
+  const c3Covered =
+    candidate.column3Perks.length > 0 &&
+    candidate.column3Perks.every((p) => keeperC3.has(normalizePerk(p.name)));
+  const c4Covered =
+    candidate.column4Perks.length > 0 &&
+    candidate.column4Perks.every((p) => keeperC4.has(normalizePerk(p.name)));
+  return c3Covered && c4Covered;
+}
+
 export function evaluateWeaponVault(
   weapons: WeaponItem[],
-  mode: CombatMode,
   options: WeaponCleanupOptions = DEFAULT_WEAPON_CLEANUP_OPTIONS
 ): EvaluatedWeapon[] {
   const groups = new Map<string, Array<{ weapon: WeaponItem; analysis: ComboAnalysis }>>();
@@ -213,7 +478,7 @@ export function evaluateWeaponVault(
         ? `${weapon.damageType.toLowerCase()}::${weapon.weaponType.toLowerCase()}`
         : weapon.name.trim().toLowerCase();
     const list = groups.get(key) ?? [];
-    list.push({ weapon, analysis: analyzeWeaponPerks(weapon) });
+    list.push({ weapon, analysis: analyzeWeaponPerks(weapon, options.useCommunityWishlist) });
     groups.set(key, list);
   }
 
@@ -222,14 +487,32 @@ export function evaluateWeaponVault(
   for (const group of groups.values()) {
     const groupSize = group.length;
 
-    const sortedByMode = [...group].sort((a, b) => {
-      const scoreA = mode === 'PvE' ? a.analysis.pveScore : a.analysis.pvpScore;
-      const scoreB = mode === 'PvE' ? b.analysis.pveScore : b.analysis.pvpScore;
+    const LOCATION_PRIORITY: Record<WeaponItem['location'], number> = {
+      Equipped: 4,
+      Vault: 3,
+      Inventory: 2,
+      Postmaster: 1,
+    };
+
+    const sortedOverall = [...group].sort((a, b) => {
+      const dualA = a.analysis.hasPveSynergy && a.analysis.hasPvpDuelling ? 15 : 0;
+      const dualB = b.analysis.hasPveSynergy && b.analysis.hasPvpDuelling ? 15 : 0;
+      const scoreA = Math.max(a.analysis.pveScore, a.analysis.pvpScore) + dualA;
+      const scoreB = Math.max(b.analysis.pveScore, b.analysis.pvpScore) + dualB;
       if (scoreB !== scoreA) return scoreB - scoreA;
-      return b.weapon.weaponTier - a.weapon.weaponTier;
+      if (b.weapon.weaponTier !== a.weapon.weaponTier) {
+        return b.weapon.weaponTier - a.weapon.weaponTier;
+      }
+      if (b.weapon.crafted !== a.weapon.crafted) return b.weapon.crafted ? 1 : -1;
+      if (b.weapon.masterworked !== a.weapon.masterworked) return b.weapon.masterworked ? 1 : -1;
+      if (b.weapon.locked !== a.weapon.locked) return b.weapon.locked ? 1 : -1;
+      if (LOCATION_PRIORITY[b.weapon.location] !== LOCATION_PRIORITY[a.weapon.location]) {
+        return LOCATION_PRIORITY[b.weapon.location] - LOCATION_PRIORITY[a.weapon.location];
+      }
+      return a.weapon.instanceId.localeCompare(b.weapon.instanceId);
     });
 
-    const bestPrimary = sortedByMode[0];
+    const bestPrimary = sortedOverall[0];
     const bestPvpCopy = options.keepSeparatePvpRoll
       ? [...group]
           .filter((g) => g.analysis.hasPvpDuelling)
@@ -241,6 +524,10 @@ export function evaluateWeaponVault(
           .filter((g) => g.analysis.hasPveSynergy)
           .sort((a, b) => b.analysis.pveScore - a.analysis.pveScore)[0]
       : undefined;
+
+    const keepers = [bestPrimary, bestPvpCopy, bestPveCopy].filter(
+      (k): k is { weapon: WeaponItem; analysis: ComboAnalysis } => Boolean(k)
+    );
 
     // Collect items that will be sharded in favor of bestPrimary
     const dominatedInGroup: Array<{
@@ -257,23 +544,25 @@ export function evaluateWeaponVault(
 
     for (const entry of group) {
       const { weapon, analysis } = entry;
-      const activeScore = mode === 'PvE' ? analysis.pveScore : analysis.pvpScore;
+      const activeScore =
+        Math.max(analysis.pveScore, analysis.pvpScore) +
+        (analysis.hasPveSynergy && analysis.hasPvpDuelling ? 15 : 0);
       const belowMinTier = !weapon.crafted && weapon.weaponTier < options.minWeaponTier;
 
       // Single copy (not a duplicate)
       if (groupSize === 1) {
-        if (belowMinTier && !analysis.hasPveSynergy && !analysis.hasPvpDuelling) {
+        if (belowMinTier && !analysis.hasPveSynergy && !analysis.hasPvpDuelling && !analysis.hasCommunityMatch) {
           groupDrafts.push({
             entry,
             evaluated: {
               ...weapon,
-              verdict: 'Duplicate — Safe to Shard',
-              verdictCategory: 'shard',
+              verdict: 'Needs Review',
+              verdictCategory: 'review',
               duplicateGroupSize: 1,
-              roleTags: analysis.roleTags.length > 0 ? analysis.roleTags : ['Below Tier Threshold'],
-              coachHeadline: `Tier ${weapon.weaponTier} off-meta roll is below your Tier ${options.minWeaponTier} minimum threshold.`,
+              bestCommunityMatch: analysis.bestCommunityMatch,
+              roleTags: analysis.roleTags.length > 0 ? analysis.roleTags : ['Lower Tier Singleton'],
+              coachHeadline: `Tier ${weapon.weaponTier} roll (below Tier ${options.minWeaponTier}), but only copy in your vault — keep until a better roll drops.`,
               coachDetails: analysis.perkNotes,
-              cleanupReasons: [`Tier ${weapon.weaponTier} is below minimum Tier ${options.minWeaponTier} threshold`],
               score: activeScore,
             },
           });
@@ -281,6 +570,10 @@ export function evaluateWeaponVault(
         }
 
         if (analysis.hasMultiPerkCompression) {
+          const roleNote =
+            analysis.hasPveSynergy && analysis.hasPvpDuelling
+              ? `Covers both PvE (${analysis.bestPveLabel}) & PvP (${analysis.bestPvpLabel})`
+              : `Highlight combo: ${analysis.bestPveLabel || analysis.bestPvpLabel}`;
           groupDrafts.push({
             entry,
             evaluated: {
@@ -288,20 +581,43 @@ export function evaluateWeaponVault(
               verdict: 'Keep (Multi-Perk Compression)',
               verdictCategory: 'keep',
               duplicateGroupSize: 1,
-              bestComboLabel:
-                mode === 'PvP' && analysis.bestPvpLabel
-                  ? analysis.bestPvpLabel
-                  : analysis.bestPveLabel ?? analysis.bestPvpLabel,
+              bestComboLabel: analysis.bestPveLabel ?? analysis.bestPvpLabel,
+              bestCommunityMatch: analysis.bestCommunityMatch,
               roleTags: analysis.roleTags,
-              coachHeadline: `Tier ${weapon.weaponTier} multi-perk drop compresses multiple rolls into one vault slot.`,
-              coachDetails: [
-                `Highlight combo: ${analysis.bestPveLabel || analysis.bestPvpLabel}.`,
-                ...analysis.perkNotes,
-              ],
+              coachHeadline: analysis.hasCommunityMatch
+                ? `Tier ${weapon.weaponTier} multi-perk community roll compresses multiple meta options into one slot.`
+                : `Tier ${weapon.weaponTier} multi-perk drop compresses multiple rolls into one vault slot.`,
+              coachDetails: [`${roleNote}.`, ...analysis.perkNotes],
               score: activeScore,
             },
           });
-        } else if (mode === 'PvE' && analysis.hasPveSynergy) {
+        } else if (analysis.hasCommunityMatch) {
+          const cm = analysis.bestCommunityMatch!;
+          const comboText = analysis.bestPveLabel ?? analysis.bestPvpLabel ?? cm.matchedPerks.join(' + ');
+          groupDrafts.push({
+            entry,
+            evaluated: {
+              ...weapon,
+              verdict:
+                cm.matchType === 'exact'
+                  ? 'Keep (Community God Roll)'
+                  : analysis.communityPvp && !analysis.communityPve
+                    ? 'PvP Roll'
+                    : 'Keep (God Roll / Synergy)',
+              verdictCategory: 'keep',
+              duplicateGroupSize: 1,
+              bestComboLabel: comboText || undefined,
+              bestCommunityMatch: cm,
+              roleTags: analysis.roleTags,
+              coachHeadline:
+                cm.matchType === 'exact'
+                  ? `Matches DIM Community Wishlist (${comboText || weapon.name}).`
+                  : `Core traits match DIM Community Wishlist (${comboText || weapon.name}).`,
+              coachDetails: analysis.perkNotes,
+              score: activeScore,
+            },
+          });
+        } else if (analysis.hasPveSynergy && analysis.hasPvpDuelling) {
           groupDrafts.push({
             entry,
             evaluated: {
@@ -311,22 +627,7 @@ export function evaluateWeaponVault(
               duplicateGroupSize: 1,
               bestComboLabel: analysis.bestPveLabel,
               roleTags: analysis.roleTags,
-              coachHeadline: `Strong PvE synergy (${analysis.bestPveLabel}) — reliable workhorse roll.`,
-              coachDetails: analysis.perkNotes,
-              score: activeScore,
-            },
-          });
-        } else if (analysis.hasPvpDuelling && (mode === 'PvP' || !analysis.hasPveSynergy)) {
-          groupDrafts.push({
-            entry,
-            evaluated: {
-              ...weapon,
-              verdict: 'PvP Roll',
-              verdictCategory: 'keep',
-              duplicateGroupSize: 1,
-              bestComboLabel: analysis.bestPvpLabel,
-              roleTags: analysis.roleTags,
-              coachHeadline: `Crucible duelling roll (${analysis.bestPvpLabel}) — built for consistency & range.`,
+              coachHeadline: `Versatile roll — strong for PvE (${analysis.bestPveLabel}) and PvP (${analysis.bestPvpLabel}).`,
               coachDetails: analysis.perkNotes,
               score: activeScore,
             },
@@ -341,7 +642,22 @@ export function evaluateWeaponVault(
               duplicateGroupSize: 1,
               bestComboLabel: analysis.bestPveLabel,
               roleTags: analysis.roleTags,
-              coachHeadline: `Strong PvE synergy (${analysis.bestPveLabel}) — worth keeping even if you focus PvP.`,
+              coachHeadline: `Strong PvE synergy roll (${analysis.bestPveLabel}) — reliable workhorse.`,
+              coachDetails: analysis.perkNotes,
+              score: activeScore,
+            },
+          });
+        } else if (analysis.hasPvpDuelling) {
+          groupDrafts.push({
+            entry,
+            evaluated: {
+              ...weapon,
+              verdict: 'PvP Roll',
+              verdictCategory: 'keep',
+              duplicateGroupSize: 1,
+              bestComboLabel: analysis.bestPvpLabel,
+              roleTags: analysis.roleTags,
+              coachHeadline: `Strong PvP duelling roll (${analysis.bestPvpLabel}) — built for consistency & range.`,
               coachDetails: analysis.perkNotes,
               score: activeScore,
             },
@@ -355,9 +671,9 @@ export function evaluateWeaponVault(
               verdictCategory: 'shard',
               duplicateGroupSize: 1,
               roleTags: analysis.roleTags.length > 0 ? analysis.roleTags : ['Off-Meta / Niche'],
-              coachHeadline: 'Off-meta singleton flagged for cleanup (no Reload + Damage/Verb or PvP duelling synergy).',
+              coachHeadline: 'Off-meta singleton flagged for cleanup (no community wishlist match or meta perk synergy).',
               coachDetails: analysis.perkNotes,
-              cleanupReasons: ['No meta perk synergy ("Flag Off-Meta Singletons" enabled)'],
+              cleanupReasons: ['No community wishlist or meta perk synergy ("Flag Off-Meta Singletons" enabled)'],
               score: activeScore,
             },
           });
@@ -370,9 +686,9 @@ export function evaluateWeaponVault(
               verdictCategory: 'review',
               duplicateGroupSize: 1,
               roleTags: analysis.roleTags.length > 0 ? analysis.roleTags : ['Off-Meta / Niche'],
-              coachHeadline: 'Only copy in your vault, but lacks a classic Reload + Damage/Verb or PvP duelling pair.',
+              coachHeadline: 'Only copy in your vault — not on community wishlists yet, so kept safely out of Dismantle.',
               coachDetails: [
-                'Keep temporarily if you need this elemental damage type, or replace once a Synergy roll drops.',
+                'Keep until you find a community-rated roll or test whether this combo fits a specific build.',
                 ...analysis.perkNotes,
               ],
               score: activeScore,
@@ -397,6 +713,10 @@ export function evaluateWeaponVault(
 
       if (isBestPrimary) {
         if (analysis.hasMultiPerkCompression) {
+          const roleNote =
+            analysis.hasPveSynergy && analysis.hasPvpDuelling
+              ? `Covers PvE (${analysis.bestPveLabel}) & PvP (${analysis.bestPvpLabel})`
+              : `Top combo: ${analysis.bestPveLabel ?? analysis.bestPvpLabel}`;
           groupDrafts.push({
             entry,
             evaluated: {
@@ -405,26 +725,50 @@ export function evaluateWeaponVault(
               verdictCategory: 'keep',
               duplicateGroupSize: groupSize,
               bestComboLabel: analysis.bestPveLabel ?? analysis.bestPvpLabel,
+              bestCommunityMatch: analysis.bestCommunityMatch,
               roleTags: analysis.roleTags,
-              coachHeadline: `Best of ${groupSize} ${options.groupBy === 'archetype_element' ? `${weapon.damageType} ${weapon.weaponType}s` : 'copies'} — Tier ${weapon.weaponTier} multi-perk roll replaces your extra duplicates.`,
-              coachDetails: [
-                `Top combo: ${analysis.bestPveLabel ?? analysis.bestPvpLabel}.`,
-                ...analysis.perkNotes,
-              ],
+              coachHeadline: `Best of ${groupSize} ${options.groupBy === 'archetype_element' ? `${weapon.damageType} ${weapon.weaponType}s` : 'copies'} — Tier ${weapon.weaponTier} multi-perk roll replaces redundant duplicates.`,
+              coachDetails: [`${roleNote}.`, ...analysis.perkNotes],
               score: activeScore,
             },
           });
-        } else if (mode === 'PvP' && analysis.hasPvpDuelling) {
+        } else if (analysis.hasCommunityMatch) {
+          const cm = analysis.bestCommunityMatch!;
+          const comboText = analysis.bestPveLabel ?? analysis.bestPvpLabel ?? cm.matchedPerks.join(' + ');
           groupDrafts.push({
             entry,
             evaluated: {
               ...weapon,
-              verdict: 'PvP Roll',
+              verdict:
+                cm.matchType === 'exact'
+                  ? 'Keep (Community God Roll)'
+                  : analysis.communityPvp && !analysis.communityPve
+                    ? 'PvP Roll'
+                    : 'Keep (God Roll / Synergy)',
               verdictCategory: 'keep',
               duplicateGroupSize: groupSize,
-              bestComboLabel: analysis.bestPvpLabel,
+              bestComboLabel: comboText || undefined,
+              bestCommunityMatch: cm,
               roleTags: analysis.roleTags,
-              coachHeadline: `Best PvP copy out of ${groupSize} (${analysis.bestPvpLabel}).`,
+              coachHeadline:
+                cm.matchType === 'exact'
+                  ? `Best copy of ${groupSize} — matches DIM Community Wishlist (${comboText || weapon.name}).`
+                  : `Best copy of ${groupSize} — core traits match DIM Community Wishlist (${comboText || weapon.name}).`,
+              coachDetails: analysis.perkNotes,
+              score: activeScore,
+            },
+          });
+        } else if (analysis.hasPveSynergy && analysis.hasPvpDuelling) {
+          groupDrafts.push({
+            entry,
+            evaluated: {
+              ...weapon,
+              verdict: 'Keep (God Roll / Synergy)',
+              verdictCategory: 'keep',
+              duplicateGroupSize: groupSize,
+              bestComboLabel: analysis.bestPveLabel,
+              roleTags: analysis.roleTags,
+              coachHeadline: `Best copy of ${groupSize} — works for PvE (${analysis.bestPveLabel}) & PvP (${analysis.bestPvpLabel}).`,
               coachDetails: analysis.perkNotes,
               score: activeScore,
             },
@@ -454,7 +798,7 @@ export function evaluateWeaponVault(
               duplicateGroupSize: groupSize,
               bestComboLabel: analysis.bestPvpLabel,
               roleTags: analysis.roleTags,
-              coachHeadline: `Best Crucible roll out of ${groupSize} (${analysis.bestPvpLabel}).`,
+              coachHeadline: `Best PvP duelling roll out of ${groupSize} (${analysis.bestPvpLabel}).`,
               coachDetails: analysis.perkNotes,
               score: activeScore,
             },
@@ -468,9 +812,9 @@ export function evaluateWeaponVault(
               verdictCategory: 'shard',
               duplicateGroupSize: groupSize,
               roleTags: ['Off-Meta Best Copy'],
-              coachHeadline: 'Highest-scoring copy in group, but flagged because it lacks meta perk synergy.',
+              coachHeadline: 'Highest-scoring copy in group, but flagged because it lacks community or meta synergy.',
               coachDetails: analysis.perkNotes,
-              cleanupReasons: ['No meta perk synergy ("Flag Off-Meta Singletons" enabled)'],
+              cleanupReasons: ['No community wishlist or meta synergy ("Flag Off-Meta Singletons" enabled)'],
               score: activeScore,
             },
           });
@@ -483,7 +827,7 @@ export function evaluateWeaponVault(
               verdictCategory: 'review',
               duplicateGroupSize: groupSize,
               roleTags: ['Best Available Copy'],
-              coachHeadline: `Highest-scoring copy of ${groupSize}, though none have top-tier perk synergy yet.`,
+              coachHeadline: `Highest-scoring copy of ${groupSize}, though none match community wishlists or top synergies yet.`,
               coachDetails: analysis.perkNotes,
               score: activeScore,
             },
@@ -498,8 +842,11 @@ export function evaluateWeaponVault(
             verdictCategory: 'keep',
             duplicateGroupSize: groupSize,
             bestComboLabel: analysis.bestPvpLabel,
+            bestCommunityMatch: analysis.bestCommunityMatch,
             roleTags: analysis.roleTags,
-            coachHeadline: `Dedicated Crucible roll (${analysis.bestPvpLabel}) — keep alongside your PvE copy.`,
+            coachHeadline: analysis.hasCommunityMatch
+              ? `Community-rated Crucible roll (${analysis.bestPvpLabel}) — keep alongside your PvE copy.`
+              : `Dedicated Crucible roll (${analysis.bestPvpLabel}) — keep alongside your PvE copy.`,
             coachDetails: analysis.perkNotes,
             score: activeScore,
           },
@@ -509,19 +856,73 @@ export function evaluateWeaponVault(
           entry,
           evaluated: {
             ...weapon,
-            verdict: 'Keep (God Roll / Synergy)',
+            verdict: analysis.hasExactCommunityMatch
+              ? 'Keep (Community God Roll)'
+              : 'Keep (God Roll / Synergy)',
             verdictCategory: 'keep',
             duplicateGroupSize: groupSize,
             bestComboLabel: analysis.bestPveLabel,
+            bestCommunityMatch: analysis.bestCommunityMatch,
             roleTags: analysis.roleTags,
-            coachHeadline: `Dedicated PvE synergy roll (${analysis.bestPveLabel}) — keep alongside your PvP copy.`,
+            coachHeadline: analysis.hasCommunityMatch
+              ? `Community-rated PvE roll (${analysis.bestPveLabel}) — keep alongside your PvP copy.`
+              : `Dedicated PvE synergy roll (${analysis.bestPveLabel}) — keep alongside your PvP copy.`,
             coachDetails: analysis.perkNotes,
             score: activeScore,
           },
         });
       } else {
+        // Non-primary duplicate copy: protect distinct viable / community rolls in Needs Review!
         const betterCombo =
           bestPrimary.analysis.bestPveLabel ?? bestPrimary.analysis.bestPvpLabel ?? 'stronger perks';
+
+        const isCoveredByKeeper = keepers.some((k) => isPerkSubset(weapon, k.weapon));
+        const sameCol3 =
+          weapon.column3Perks.map((p) => normalizePerk(p.name)).sort().join('|') ===
+          bestPrimary.weapon.column3Perks.map((p) => normalizePerk(p.name)).sort().join('|');
+        const sameCol4 =
+          weapon.column4Perks.map((p) => normalizePerk(p.name)).sort().join('|') ===
+          bestPrimary.weapon.column4Perks.map((p) => normalizePerk(p.name)).sort().join('|');
+        const isExactPerkDuplicate = sameCol3 && sameCol4;
+
+        const ownComboLabel = analysis.bestPveLabel ?? analysis.bestPvpLabel;
+        const hasDistinctSynergy =
+          !isCoveredByKeeper &&
+          !isExactPerkDuplicate &&
+          !belowMinTier &&
+          (analysis.hasCommunityMatch ||
+            analysis.hasPveSynergy ||
+            analysis.hasPvpDuelling ||
+            analysis.hasMetaUtility);
+
+        if (hasDistinctSynergy && (!options.shardNeedsReview || analysis.hasExactCommunityMatch)) {
+          groupDrafts.push({
+            entry,
+            evaluated: {
+              ...weapon,
+              verdict: 'Needs Review',
+              verdictCategory: 'review',
+              duplicateGroupSize: groupSize,
+              betterCopyId: bestPrimary.weapon.instanceId,
+              betterCopyName: bestPrimary.weapon.name,
+              betterCopyLocation: bestPrimary.weapon.location,
+              bestComboLabel: ownComboLabel,
+              bestCommunityMatch: analysis.bestCommunityMatch,
+              roleTags:
+                analysis.roleTags.length > 0 ? analysis.roleTags : ['Alternate Synergy Roll'],
+              coachHeadline: analysis.hasCommunityMatch
+                ? `Alternate community-listed roll (${ownComboLabel || weapon.name}) — compare against your ${bestPrimary.weapon.name} keeper before dismantling.`
+                : `Distinct synergy roll (${ownComboLabel}) differs from your keeper (${betterCombo}) — keep if you like this playstyle.`,
+              coachDetails: [
+                `Not redundant: your keeper in ${bestPrimary.weapon.location} does not have this exact perk pairing.`,
+                ...analysis.perkNotes,
+              ],
+              score: activeScore,
+            },
+          });
+          continue;
+        }
+
         dominatedInGroup.push({
           instanceId: weapon.instanceId,
           name: weapon.name,
@@ -530,12 +931,18 @@ export function evaluateWeaponVault(
         });
 
         const reasons = [
-          options.groupBy === 'archetype_element'
-            ? `Outclassed in ${weapon.damageType} ${weapon.weaponType} pool by Tier ${bestPrimary.weapon.weaponTier} ${bestPrimary.weapon.name} (${betterCombo})`
-            : `Outclassed by Tier ${bestPrimary.weapon.weaponTier} ${bestPrimary.weapon.name} (${bestPrimary.weapon.location})`,
+          isExactPerkDuplicate
+            ? `Exact perk duplicate of Tier ${bestPrimary.weapon.weaponTier} ${bestPrimary.weapon.name} in ${bestPrimary.weapon.location}`
+            : isCoveredByKeeper
+              ? `All perks already covered on your multi-perk ${bestPrimary.weapon.name} in ${bestPrimary.weapon.location}`
+              : analysis.hasCommunityTrashOnly
+                ? `Flagged as suboptimal in community wishlist compared to ${bestPrimary.weapon.name}`
+                : options.groupBy === 'archetype_element'
+                  ? `Outclassed in ${weapon.damageType} ${weapon.weaponType} pool by Tier ${bestPrimary.weapon.weaponTier} ${bestPrimary.weapon.name} (${betterCombo})`
+                  : `Outclassed by Tier ${bestPrimary.weapon.weaponTier} ${bestPrimary.weapon.name} in ${bestPrimary.weapon.location} (${betterCombo})`,
         ];
         if (belowMinTier) {
-          reasons.push(`Tier ${weapon.weaponTier} is below minimum Tier ${options.minWeaponTier} threshold`);
+          reasons.push(`Lower Tier ${weapon.weaponTier} superseded by Tier ${bestPrimary.weapon.weaponTier}`);
         }
 
         groupDrafts.push({
@@ -549,9 +956,17 @@ export function evaluateWeaponVault(
             betterCopyName: bestPrimary.weapon.name,
             betterCopyLocation: bestPrimary.weapon.location,
             roleTags: analysis.roleTags.length > 0 ? analysis.roleTags : ['Redundant Duplicate'],
-            coachHeadline: `Outclassed by your Tier ${bestPrimary.weapon.weaponTier} ${bestPrimary.weapon.name} (${betterCombo}).`,
+            coachHeadline: isExactPerkDuplicate
+              ? `Exact perk duplicate of your Tier ${bestPrimary.weapon.weaponTier} ${bestPrimary.weapon.name} (${bestPrimary.weapon.location}).`
+              : isCoveredByKeeper
+                ? `All perks already compressed inside your Tier ${bestPrimary.weapon.weaponTier} ${bestPrimary.weapon.name} (${bestPrimary.weapon.location}).`
+                : `Outclassed by your Tier ${bestPrimary.weapon.weaponTier} ${bestPrimary.weapon.name} (${betterCombo}).`,
             coachDetails: [
-              `Compared against ${groupSize} ${options.groupBy === 'archetype_element' ? `${weapon.damageType} ${weapon.weaponType}` : weapon.name} copies; weaker perk synergy or lower tier compression than your keeper.`,
+              isExactPerkDuplicate
+                ? `Identical perk roll to the copy kept in your ${bestPrimary.weapon.location}.`
+                : isCoveredByKeeper
+                  ? `Your keeper already includes every Column 3 & 4 perk on this copy.`
+                  : `Compared against ${groupSize} ${options.groupBy === 'archetype_element' ? `${weapon.damageType} ${weapon.weaponType}` : weapon.name} copies; lacks a distinct community or meta synergy over your keeper.`,
               ...analysis.perkNotes,
             ],
             cleanupReasons: reasons,

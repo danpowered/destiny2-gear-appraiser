@@ -12,7 +12,7 @@ export type ArmorArchetype =
   | 'Balanced'
   | 'Legacy';
 
-export type CombatMode = 'PvE' | 'PvP';
+export type ArmorStatKey = keyof Omit<ArmorStats, 'total'>;
 
 export interface ArmorStats {
   weapons: number;
@@ -22,6 +22,13 @@ export interface ArmorStats {
   melee: number;
   super: number;
   total: number;
+}
+
+export interface ArmorStatTarget {
+  id: string;
+  name: string;
+  stats: [ArmorStatKey, ArmorStatKey, ArmorStatKey];
+  enabled: boolean;
 }
 
 export interface ArmorSetBonus {
@@ -55,6 +62,8 @@ export interface ArmorItem {
   location: 'Postmaster' | 'Inventory' | 'Vault' | 'Equipped';
   characterId: string;
   membershipType?: number;
+  lootedAt?: string;
+  isBaseline?: boolean;
 }
 
 export interface WeaponPerk {
@@ -63,6 +72,14 @@ export interface WeaponPerk {
   description: string;
   column: 3 | 4 | 5;
   isActive?: boolean;
+}
+
+export interface CommunityRollMatch {
+  source: string;
+  matchType: 'exact' | 'traits' | 'trash';
+  tags: string[];
+  notes?: string;
+  matchedPerks: string[];
 }
 
 export interface WeaponItem {
@@ -82,24 +99,32 @@ export interface WeaponItem {
   enhanced: boolean;
   column3Perks: WeaponPerk[];
   column4Perks: WeaponPerk[];
+  allPerkHashes?: string[];
+  allPerkNames?: string[];
   originTrait?: string;
+  communityMatches?: CommunityRollMatch[];
   locked: boolean;
   location: 'Postmaster' | 'Inventory' | 'Vault' | 'Equipped';
   characterId: string;
   membershipType?: number;
+  lootedAt?: string;
+  isBaseline?: boolean;
 }
 
 export type ArmorVerdict =
   | 'Keep — High Tier'
+  | 'Keep — Matches Stat Target'
   | 'Keep — Set Bonus Piece'
-  | 'Low Tier — Replace Later'
+  | 'Lower Tier — Keep Until Upgraded'
+  | 'Off-Target Stats'
   | 'Safe to Shard (Dominated)'
   | 'Almost Same — Safe to Shard'
   | 'Below Threshold — Safe to Shard'
+  | 'Off-Target Stats — Safe to Shard'
   | 'Off-Archetype — Safe to Shard'
   | 'Legacy 2.0 — Safe to Shard';
 
-export type ArmorVerdictCategory = 'keep' | 'shard' | 'legacy';
+export type ArmorVerdictCategory = 'keep' | 'review' | 'shard' | 'legacy';
 
 export interface ArmorCleanupOptions {
   statTolerance: number;
@@ -107,6 +132,9 @@ export interface ArmorCleanupOptions {
   minArmorTier: 1 | 2 | 3 | 4 | 5;
   targetArchetypes: ArmorArchetype[];
   shardNonTargetArchetypes: boolean;
+  statTargets: ArmorStatTarget[];
+  shardOffTargetRolls: boolean;
+  assumeMasterworked: boolean;
   compareAcrossSets: boolean;
   protectSoleSetPiece: boolean;
 }
@@ -116,11 +144,22 @@ export interface WeaponCleanupOptions {
   minWeaponTier: 1 | 2 | 3 | 4 | 5;
   keepSeparatePvpRoll: boolean;
   shardNeedsReview: boolean;
+  useCommunityWishlist: boolean;
+}
+
+export interface MatchedStatTarget {
+  id: string;
+  name: string;
+  stats: [ArmorStatKey, ArmorStatKey, ArmorStatKey];
+  targetSum: number;
+  overlapCount: number;
 }
 
 export interface EvaluatedArmor extends ArmorItem {
+  rawStats?: ArmorStats;
   verdict: ArmorVerdict;
   verdictCategory: ArmorVerdictCategory;
+  matchedTargets?: MatchedStatTarget[];
   dominatedBy?: {
     instanceId: string;
     name: string;
@@ -144,6 +183,7 @@ export interface EvaluatedArmor extends ArmorItem {
 }
 
 export type WeaponVerdict =
+  | 'Keep (Community God Roll)'
   | 'Keep (God Roll / Synergy)'
   | 'Keep (Multi-Perk Compression)'
   | 'PvP Roll'
@@ -166,6 +206,7 @@ export interface EvaluatedWeapon extends WeaponItem {
     location: string;
   }>;
   bestComboLabel?: string;
+  bestCommunityMatch?: CommunityRollMatch;
   roleTags: string[];
   coachHeadline: string;
   coachDetails: string[];
@@ -180,6 +221,14 @@ export interface CharacterSummary {
   emblemIcon?: string;
 }
 
+export interface PlaySessionInfo {
+  startedAt: string;
+  endedAt: string;
+  durationMinutes: number;
+  characterClass?: GuardianClass;
+  source: 'bungie_session' | 'activity_history' | 'demo';
+}
+
 export interface GuardianProfile {
   displayName: string;
   membershipType: number;
@@ -189,4 +238,6 @@ export interface GuardianProfile {
   weapons: WeaponItem[];
   source: 'demo' | 'live';
   fetchedAt: string;
+  lastSession?: PlaySessionInfo;
+  hasSnapshotHistory?: boolean;
 }

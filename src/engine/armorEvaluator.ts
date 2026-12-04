@@ -2,10 +2,42 @@ import type {
   ArmorArchetype,
   ArmorCleanupOptions,
   ArmorItem,
+  ArmorStatKey,
+  ArmorStatTarget,
   ArmorStats,
-  CombatMode,
   EvaluatedArmor,
+  MatchedStatTarget,
 } from '../types/destiny.ts';
+
+export const STAT_KEYS: Array<{ key: ArmorStatKey; label: string; short: string }> = [
+  { key: 'weapons', label: 'Weapons', short: 'WPN' },
+  { key: 'health', label: 'Health', short: 'HLT' },
+  { key: 'class', label: 'Class', short: 'CLS' },
+  { key: 'grenade', label: 'Grenade', short: 'GRN' },
+  { key: 'melee', label: 'Melee', short: 'MEL' },
+  { key: 'super', label: 'Super', short: 'SUP' },
+];
+
+export const DEFAULT_STAT_TARGETS: ArmorStatTarget[] = [
+  {
+    id: 'weapons-super-grenade',
+    name: 'Weapons · Super · Grenade',
+    stats: ['weapons', 'super', 'grenade'],
+    enabled: true,
+  },
+  {
+    id: 'weapons-class-super',
+    name: 'Weapons · Class · Super',
+    stats: ['weapons', 'class', 'super'],
+    enabled: true,
+  },
+  {
+    id: 'health-weapons-class',
+    name: 'Health · Weapons · Class',
+    stats: ['health', 'weapons', 'class'],
+    enabled: true,
+  },
+];
 
 export const DEFAULT_ARMOR_CLEANUP_OPTIONS: ArmorCleanupOptions = {
   statTolerance: 2,
@@ -13,6 +45,9 @@ export const DEFAULT_ARMOR_CLEANUP_OPTIONS: ArmorCleanupOptions = {
   minArmorTier: 4,
   targetArchetypes: [],
   shardNonTargetArchetypes: false,
+  statTargets: DEFAULT_STAT_TARGETS,
+  shardOffTargetRolls: false,
+  assumeMasterworked: true,
   compareAcrossSets: false,
   protectSoleSetPiece: true,
 };
@@ -28,7 +63,7 @@ const HIGH_PRIORITY_SETS = new Set([
 
 export const ARCHETYPE_INFO: Record<
   ArmorArchetype,
-  { primary: keyof Omit<ArmorStats, 'total'>; secondary: keyof Omit<ArmorStats, 'total'>; summary: string }
+  { primary: ArmorStatKey; secondary: ArmorStatKey; summary: string }
 > = {
   Gunner: {
     primary: 'weapons',
@@ -98,56 +133,149 @@ export const SET_COACH_DESCRIPTIONS: Record<
   },
 };
 
-const STAT_LABELS: Array<{ key: keyof Omit<ArmorStats, 'total'>; label: string }> = [
-  { key: 'weapons', label: 'Weapons' },
-  { key: 'health', label: 'Health' },
-  { key: 'class', label: 'Class' },
-  { key: 'grenade', label: 'Grenade' },
-  { key: 'melee', label: 'Melee' },
-  { key: 'super', label: 'Super' },
-];
+const LOCATION_PRIORITY: Record<ArmorItem['location'], number> = {
+  Equipped: 4,
+  Vault: 3,
+  Inventory: 2,
+  Postmaster: 1,
+};
 
-function computeArmorScore(item: ArmorItem, mode: CombatMode): number {
+function projectMasterworkedStats(item: ArmorItem): ArmorStats {
+  if (item.masterworked) return item.stats;
+
+  const s = { ...item.stats };
+  if (!item.isArmor3 || item.armorTier === 0) {
+    // Legacy Armor 2.0 Masterwork: +2 to all 6 stats (+12 total)
+    s.weapons += 2;
+    s.health += 2;
+    s.class += 2;
+    s.grenade += 2;
+    s.melee += 2;
+    s.super += 2;
+    s.total = s.weapons + s.health + s.class + s.grenade + s.melee + s.super;
+    return s;
+  }
+
+  // Armor 3.0 Masterwork: +5 to the 3 lowest stats (+15 total)
+  const lowest3 = [...STAT_KEYS]
+    .map(({ key }, idx) => ({ key, val: s[key], idx }))
+    .sort((a, b) => a.val - b.val || a.idx - b.idx)
+    .slice(0, 3);
+  for (const entry of lowest3) {
+    s[entry.key] += 5;
+  }
+  s.total = s.weapons + s.health + s.class + s.grenade + s.melee + s.super;
+  return s;
+}
+
+function matchArmorToTargets(
+  item: ArmorItem,
+  enabledTargets: ArmorStatTarget[]
+): MatchedStatTarget[] {
+  if (!item.isArmor3 || item.armorTier === 0 || enabledTargets.length === 0) {
+    return [];
+  }
+
+  const ranked = [...STAT_KEYS]
+    .map(({ key }) => ({ key, val: item.stats[key] }))
+    .sort((a, b) => b.val - a.val);
+  const top3Keys = new Set(ranked.slice(0, 3).map((r) => r.key));
+  const total = Math.max(1, item.stats.total);
+
+  const matches: MatchedStatTarget[] = [];
+  for (const target of enabledTargets) {
+    const overlapCount = target.stats.filter((k) => top3Keys.has(k)).length;
+    const targetSum = target.stats.reduce((sum, k) => sum + item.stats[k], 0);
+    const coverage = targetSum / total;
+    const sortedTargetVals = target.stats.map((k) => item.stats[k]).sort((a, b) => b - a);
+    const top2TargetSum = sortedTargetVals[0] + sortedTargetVals[1];
+
+    // Exact 3/3 top-stat alignment OR strong 2/3 alignment where >=62% of points sit in those 3 stats
+    if (overlapCount === 3 || (overlapCount === 2 && coverage >= 0.62 && top2TargetSum >= 34)) {
+      matches.push({
+        id: target.id,
+        name: target.name,
+        stats: target.stats,
+        targetSum,
+        overlapCount,
+      });
+    }
+  }
+
+  return matches.sort((a, b) => b.overlapCount - a.overlapCount || b.targetSum - a.targetSum);
+}
+
+function computeArmorScore(
+  item: ArmorItem,
+  matchedTargets: MatchedStatTarget[]
+): number {
   if (!item.isArmor3 || item.armorTier === 0) {
     return item.stats.total * 0.4;
   }
 
-  const s = item.stats;
-  if (mode === 'PvE') {
-    const pveWeighted =
-      s.weapons * 1.45 +
-      s.super * 1.35 +
-      s.grenade * 1.3 +
-      s.melee * 1.15 +
-      s.class * 1.1 +
-      s.health * 0.45;
-    return pveWeighted + item.armorTier * 12 + (item.hasTuningSlot ? 8 : 0);
+  const tierWeight = item.armorTier * 14 + (item.hasTuningSlot ? 8 : 0);
+  if (matchedTargets.length > 0) {
+    const bestMatch = matchedTargets[0];
+    return bestMatch.targetSum * 1.6 + item.stats.total * 0.45 + bestMatch.overlapCount * 8 + tierWeight;
   }
 
-  const pvpWeighted =
-    s.health * 1.45 +
+  const s = item.stats;
+  const pveWeighted =
     s.weapons * 1.4 +
+    s.super * 1.35 +
+    s.grenade * 1.3 +
+    s.melee * 1.15 +
+    s.class * 1.15 +
+    s.health * 0.55;
+  const pvpWeighted =
+    s.health * 1.4 +
+    s.weapons * 1.35 +
     s.class * 1.25 +
-    s.super * 1.25 +
+    s.super * 1.2 +
     s.grenade * 1.0 +
     s.melee * 0.95;
-  return pvpWeighted + item.armorTier * 12 + (item.hasTuningSlot ? 8 : 0);
+  return Math.max(pveWeighted, pvpWeighted) + tierWeight;
 }
 
-function outranks(better: ArmorItem, candidate: ArmorItem, mode: CombatMode): boolean {
-  const sB = computeArmorScore(better, mode);
-  const sC = computeArmorScore(candidate, mode);
-  if (Math.abs(sB - sC) > 0.001) return sB > sC;
+function outranks(
+  better: ArmorItem,
+  candidate: ArmorItem,
+  betterMatches: MatchedStatTarget[],
+  candidateMatches: MatchedStatTarget[]
+): boolean {
+  // When both serve a shared target, compare directly on that shared target sum + tier
+  const sharedTarget = candidateMatches.find((cm) =>
+    betterMatches.some((bm) => bm.id === cm.id)
+  );
+  if (sharedTarget) {
+    const bTargetSum = sharedTarget.stats.reduce((sum, k) => sum + better.stats[k], 0);
+    const cTargetSum = sharedTarget.stats.reduce((sum, k) => sum + candidate.stats[k], 0);
+    const bScore = bTargetSum * 1.6 + better.stats.total * 0.45 + better.armorTier * 14 + (better.hasTuningSlot ? 8 : 0);
+    const cScore = cTargetSum * 1.6 + candidate.stats.total * 0.45 + candidate.armorTier * 14 + (candidate.hasTuningSlot ? 8 : 0);
+    if (Math.abs(bScore - cScore) > 0.001) return bScore > cScore;
+  } else {
+    const sB = computeArmorScore(better, betterMatches);
+    const sC = computeArmorScore(candidate, candidateMatches);
+    if (Math.abs(sB - sC) > 0.001) return sB > sC;
+  }
+
   if (better.armorTier !== candidate.armorTier) return better.armorTier > candidate.armorTier;
   if (better.stats.total !== candidate.stats.total) return better.stats.total > candidate.stats.total;
-  return better.instanceId > candidate.instanceId;
+  if (better.masterworked !== candidate.masterworked) return better.masterworked;
+  if (better.locked !== candidate.locked) return better.locked;
+  if (LOCATION_PRIORITY[better.location] !== LOCATION_PRIORITY[candidate.location]) {
+    return LOCATION_PRIORITY[better.location] > LOCATION_PRIORITY[candidate.location];
+  }
+  return better.instanceId < candidate.instanceId;
 }
 
 function isDominatedWithThreshold(
   candidate: ArmorItem,
   better: ArmorItem,
-  mode: CombatMode,
-  statTolerance: number
+  statTolerance: number,
+  candidateMatches: MatchedStatTarget[],
+  betterMatches: MatchedStatTarget[],
+  hasActiveTargets: boolean
 ): {
   dominated: boolean;
   isNearDuplicate: boolean;
@@ -157,15 +285,18 @@ function isDominatedWithThreshold(
     return { dominated: false, isNearDuplicate: false, diffSummary: '' };
   }
 
-  const diffs: Array<{ label: string; delta: number }> = STAT_LABELS.map(({ key, label }) => ({
-    label,
-    delta: better.stats[key] - candidate.stats[key],
-  }));
+  const diffs: Array<{ key: ArmorStatKey; label: string; delta: number }> = STAT_KEYS.map(
+    ({ key, label }) => ({
+      key,
+      label,
+      delta: better.stats[key] - candidate.stats[key],
+    })
+  );
 
-  // 1. Strict Pareto dominance across all 6 stats
+  // 1. Strict Pareto dominance across all 6 stats (must be >= tier so Tier 4 never dominates Tier 5 Tuning Slot)
   const allGe = diffs.every((d) => d.delta >= 0);
   const anyGt = diffs.some((d) => d.delta > 0);
-  if (allGe && anyGt) {
+  if (allGe && anyGt && better.armorTier >= candidate.armorTier) {
     const gains = diffs
       .filter((d) => d.delta > 0)
       .sort((a, b) => b.delta - a.delta)
@@ -174,35 +305,90 @@ function isDominatedWithThreshold(
     return { dominated: true, isNearDuplicate: false, diffSummary: gains.join(', ') };
   }
 
-  // If user selected Strict Pareto only (tolerance === 0), stop here
+  // Exact identical 6-stat duplicate at equal or higher tier: keep the higher-priority copy (Equipped > Vault > Inventory > Postmaster)
+  const exactStatTie = diffs.every((d) => d.delta === 0) && better.armorTier >= candidate.armorTier;
+  if (exactStatTie && outranks(better, candidate, betterMatches, candidateMatches)) {
+    return {
+      dominated: true,
+      isNearDuplicate: true,
+      diffSummary: 'Identical stats',
+    };
+  }
+
+  // Target-safety guard: if the candidate matches configured Stat Targets, `better` may only replace it
+  // if `better` covers EVERY target the candidate serves.
+  if (hasActiveTargets && candidateMatches.length > 0) {
+    const coversAllCandidateTargets = candidateMatches.every((cm) =>
+      betterMatches.some((bm) => bm.id === cm.id)
+    );
+    if (!coversAllCandidateTargets) {
+      return { dominated: false, isNearDuplicate: false, diffSummary: '' };
+    }
+  }
+
+  // Ensure acyclic ordering
+  if (better.armorTier < candidate.armorTier) {
+    return { dominated: false, isNearDuplicate: false, diffSummary: '' };
+  }
+  if (!outranks(better, candidate, betterMatches, candidateMatches)) {
+    return { dominated: false, isNearDuplicate: false, diffSummary: '' };
+  }
+
+  // 2. Higher-tier replacement with the same or close stat target
+  if (better.armorTier > candidate.armorTier) {
+    const targetKeys = new Set<ArmorStatKey>(
+      candidateMatches.length > 0
+        ? candidateMatches[0].stats
+        : [ARCHETYPE_INFO[candidate.archetype].primary, ARCHETYPE_INFO[candidate.archetype].secondary]
+    );
+    const sameFocusOrTarget =
+      candidateMatches.length > 0 || better.archetype === candidate.archetype;
+
+    if (sameFocusOrTarget) {
+      const targetSumBetter = Array.from(targetKeys).reduce((s, k) => s + better.stats[k], 0);
+      const targetSumCandidate = Array.from(targetKeys).reduce((s, k) => s + candidate.stats[k], 0);
+      const slack = Math.max(2, statTolerance);
+      const noMajorFocusDrop = Array.from(targetKeys).every(
+        (k) => better.stats[k] >= candidate.stats[k] - slack
+      );
+      if (targetSumBetter >= targetSumCandidate && noMajorFocusDrop) {
+        const gains = diffs
+          .filter((d) => d.delta > 0)
+          .sort((a, b) => b.delta - a.delta)
+          .slice(0, 2)
+          .map((d) => `+${d.delta} ${d.label}`);
+        const totalDelta = better.stats.total - candidate.stats.total;
+        const totalNote = totalDelta >= 0 ? `+${totalDelta} Total` : `${totalDelta} Total`;
+        return {
+          dominated: true,
+          isNearDuplicate: true,
+          diffSummary: gains.length > 0 ? [...gains, totalNote].join(', ') : totalNote,
+        };
+      }
+    }
+  }
+
+  // 3. Equal-tier near-duplicate thinning using exposed statTolerance
   if (statTolerance <= 0) {
     return { dominated: false, isNearDuplicate: false, diffSummary: '' };
   }
 
-  // Ensure acyclic dominance ordering for near-duplicate checks
-  if (!outranks(better, candidate, mode)) {
-    return { dominated: false, isNearDuplicate: false, diffSummary: '' };
-  }
-
-  // 2. Near-duplicate thinning using exposed statTolerance
-  const arch = ARCHETYPE_INFO[candidate.archetype];
+  const focusKeys = new Set<ArmorStatKey>(
+    candidateMatches.length > 0
+      ? candidateMatches[0].stats
+      : [ARCHETYPE_INFO[candidate.archetype].primary, ARCHETYPE_INFO[candidate.archetype].secondary]
+  );
   const focusSlack = Math.floor(statTolerance / 2);
   const totalDelta = better.stats.total - candidate.stats.total;
-  const healthIgnored = mode === 'PvE' && arch.primary !== 'health' && arch.secondary !== 'health';
 
-  const withinTolerance = STAT_LABELS.every(({ key }) => {
-    if (healthIgnored && key === 'health') return true;
-    if (key === arch.primary || key === arch.secondary) {
+  const withinTolerance = STAT_KEYS.every(({ key }) => {
+    if (focusKeys.has(key)) {
       return better.stats[key] >= candidate.stats[key] - focusSlack;
     }
     return better.stats[key] >= candidate.stats[key] - statTolerance;
   });
 
-  if (
-    better.armorTier >= candidate.armorTier &&
-    totalDelta >= -focusSlack &&
-    withinTolerance
-  ) {
+  if (totalDelta >= -focusSlack && withinTolerance) {
     const gains = diffs
       .filter((d) => d.delta > 0)
       .sort((a, b) => b.delta - a.delta)
@@ -220,7 +406,7 @@ function isDominatedWithThreshold(
   return { dominated: false, isNearDuplicate: false, diffSummary: '' };
 }
 
-function buildThresholdInsights(item: ArmorItem, mode: CombatMode): string[] {
+function buildThresholdInsights(item: ArmorItem): string[] {
   const insights: string[] = [];
   const s = item.stats;
 
@@ -249,9 +435,9 @@ function buildThresholdInsights(item: ArmorItem, mode: CombatMode): string[] {
       `${s.class} Class spike helps push 100+ Class for frequent class ability activation and overshield/utility loops.`
     );
   }
-  if (mode === 'PvP' && s.health >= 20) {
+  if (s.health >= 20) {
     insights.push(
-      `${s.health} Health spike is strong in PvP for faster shield recovery, flinch resistance, and duel survivability.`
+      `${s.health} Health spike boosts PvP shield recovery, flinch resistance, and duel survivability.`
     );
   }
 
@@ -266,12 +452,32 @@ function buildThresholdInsights(item: ArmorItem, mode: CombatMode): string[] {
 
 export function evaluateArmorVault(
   items: ArmorItem[],
-  mode: CombatMode,
   options: ArmorCleanupOptions = DEFAULT_ARMOR_CLEANUP_OPTIONS
 ): EvaluatedArmor[] {
-  const eligible = items.filter(
+  const rawEligible = items.filter(
     (item) => item.slot !== 'Class Item' || item.stats.total > 0 || Boolean(item.setBonus)
   );
+
+  const assumeMw = options.assumeMasterworked !== false;
+  const rawStatsById = new Map<string, ArmorStats>();
+  const eligible: ArmorItem[] = rawEligible.map((item) => {
+    rawStatsById.set(item.instanceId, item.stats);
+    if (assumeMw && !item.masterworked) {
+      return {
+        ...item,
+        stats: projectMasterworkedStats(item),
+      };
+    }
+    return item;
+  });
+
+  const enabledTargets = (options.statTargets ?? []).filter((t) => t.enabled);
+  const hasActiveTargets = enabledTargets.length > 0;
+
+  const matchesById = new Map<string, MatchedStatTarget[]>();
+  for (const item of eligible) {
+    matchesById.set(item.instanceId, matchArmorToTargets(item, enabledTargets));
+  }
 
   // Build peer groups either by Class+Slot+Set or Class+Slot (when compareAcrossSets is enabled)
   const setGroups = new Map<string, ArmorItem[]>();
@@ -308,13 +514,30 @@ export function evaluateArmorVault(
       ? `${item.guardianClass}::${item.slot}`
       : `${item.guardianClass}::${item.slot}::${item.setName.toLowerCase()}`;
     const peers = compareGroups.get(cmpKey) ?? [item];
+    const itemMatches = matchesById.get(item.instanceId) ?? [];
 
     let bestDominator: { item: ArmorItem; diffSummary: string; isNearDuplicate: boolean } | null = null;
     for (const peer of peers) {
       if (peer.instanceId === item.instanceId) continue;
-      const check = isDominatedWithThreshold(item, peer, mode, options.statTolerance);
+      const peerMatches = matchesById.get(peer.instanceId) ?? [];
+      const check = isDominatedWithThreshold(
+        item,
+        peer,
+        options.statTolerance,
+        itemMatches,
+        peerMatches,
+        hasActiveTargets
+      );
       if (check.dominated) {
-        if (!bestDominator || outranks(peer, bestDominator.item, mode)) {
+        if (
+          !bestDominator ||
+          outranks(
+            peer,
+            bestDominator.item,
+            peerMatches,
+            matchesById.get(bestDominator.item.instanceId) ?? []
+          )
+        ) {
           bestDominator = {
             item: peer,
             diffSummary: check.diffSummary,
@@ -339,13 +562,15 @@ export function evaluateArmorVault(
   }
 
   return eligible.map((item) => {
-    const score = computeArmorScore(item, mode);
-    const thresholdInsights = buildThresholdInsights(item, mode);
+    const rawStats = rawStatsById.get(item.instanceId);
+    const matchedTargets = matchesById.get(item.instanceId) ?? [];
+    const score = computeArmorScore(item, matchedTargets);
+    const thresholdInsights = buildThresholdInsights(item);
     const replacesItems = replacesMap.get(item.instanceId);
 
     // 1. Legacy Armor 2.0 check
     if (!item.isArmor3 || item.armorTier === 0) {
-      const topStat = STAT_LABELS.reduce((best, cur) =>
+      const topStat = STAT_KEYS.reduce((best, cur) =>
         item.stats[cur.key] > item.stats[best.key] ? cur : best
       );
       const hasNicheSpike = item.stats[topStat.key] >= 28 || item.stats.total >= 67;
@@ -358,6 +583,7 @@ export function evaluateArmorVault(
 
       return {
         ...item,
+        rawStats,
         verdict: 'Legacy 2.0 — Safe to Shard',
         verdictCategory: 'legacy',
         coachHeadline: 'Legacy 2.0 — Safe to Shard (unless holding a niche stat spike)',
@@ -368,18 +594,13 @@ export function evaluateArmorVault(
       };
     }
 
-    // 2. PvE Health Spike Warning
-    let pveHealthWarning: string | undefined;
-    if (mode === 'PvE' && (item.stats.health >= 18 || item.archetype === 'Bulwark')) {
-      pveHealthWarning = `Health Spike Warning (${item.stats.health} Health): In PvE, Health has much lower value than Weapons, Super, Grenade, Melee, or Class. Prefer Gunner, Grenadier, or Paragon rolls.`;
-    }
+    const pveHealthWarning: string | undefined = undefined;
 
     const setKey = `${item.guardianClass}::${item.slot}::${item.setName.toLowerCase()}`;
     const setPeers = setGroups.get(setKey) ?? [item];
     const isHighPrioritySet = HIGH_PRIORITY_SETS.has(item.setName.toLowerCase());
     const isSolePieceInSet = setPeers.length === 1;
     const isSoleHighTierInSet = setPeers.filter((p) => p.armorTier >= options.minArmorTier).length === 1;
-    const hasHigherTierInSet = setPeers.some((p) => p.armorTier > item.armorTier);
 
     const setCoach = SET_COACH_DESCRIPTIONS[item.setName];
     const setDescLines: string[] = [];
@@ -390,21 +611,29 @@ export function evaluateArmorVault(
       setDescLines.push(setCoach.twoPiece, setCoach.fourPiece);
     }
 
-    // 3. Dominance / Near-Duplicate Check
+    const matchedTargetNames = matchedTargets.map((t) => t.name).join(', ');
+    const targetSummaryLine =
+      matchedTargets.length > 0
+        ? `Matches stat target: ${matchedTargetNames} (${matchedTargets[0].targetSum} pts in target stats).`
+        : undefined;
+
+    // 3. Dominance / Near-Duplicate / Higher-Tier Replacement Check
     const bestDominator = dominatorByInstance.get(item.instanceId);
     if (bestDominator) {
       const dom = bestDominator.item;
       const isSameSet = dom.setName.toLowerCase() === item.setName.toLowerCase();
-      // If comparing across sets and protectSoleSetPiece is active, protect sole priority-set anchors
       if (!isSameSet && options.protectSoleSetPiece && isSolePieceInSet && (item.setBonus || isHighPrioritySet)) {
         return {
           ...item,
+          rawStats,
           verdict: 'Keep — Set Bonus Piece',
           verdictCategory: 'keep',
+          matchedTargets,
           replacesItems,
           pveHealthWarning,
           coachHeadline: `Protected ${item.setName} ${item.slot} anchor (even though ${dom.name} scores higher)`,
           coachDetails: [
+            ...(targetSummaryLine ? [targetSummaryLine] : []),
             `Sole ${item.setName} ${item.slot} for ${item.guardianClass}; kept to preserve set bonus despite cross-set comparison.`,
             ARCHETYPE_INFO[item.archetype].summary,
             ...setDescLines,
@@ -414,14 +643,19 @@ export function evaluateArmorVault(
         };
       }
 
-      const reason = bestDominator.isNearDuplicate
-        ? `Almost the same as Tier ${dom.armorTier} ${dom.name} (${dom.location}) within ±${options.statTolerance} stat tolerance (${bestDominator.diffSummary})`
-        : `Strictly dominated by Tier ${dom.armorTier} ${dom.name} (${dom.location}) (${bestDominator.diffSummary})`;
+      const higherTierNote =
+        dom.armorTier > item.armorTier
+          ? `Higher-tier Tier ${dom.armorTier} ${dom.name} (${dom.location}) covers the same stats`
+          : bestDominator.isNearDuplicate
+            ? `Almost the same as Tier ${dom.armorTier} ${dom.name} (${dom.location})`
+            : `Strictly beaten by Tier ${dom.armorTier} ${dom.name} (${dom.location})`;
 
       return {
         ...item,
+        rawStats,
         verdict: bestDominator.isNearDuplicate ? 'Almost Same — Safe to Shard' : 'Safe to Shard (Dominated)',
         verdictCategory: 'shard',
+        matchedTargets,
         dominatedBy: {
           instanceId: dom.instanceId,
           name: dom.name,
@@ -431,10 +665,9 @@ export function evaluateArmorVault(
         },
         replacesItems,
         pveHealthWarning,
-        coachHeadline: bestDominator.isNearDuplicate
-          ? `Almost the same as your Tier ${dom.armorTier} ${dom.name} (${bestDominator.diffSummary})`
-          : `Replaced by your Tier ${dom.armorTier} ${dom.name} (${bestDominator.diffSummary})`,
+        coachHeadline: `${higherTierNote} (${bestDominator.diffSummary})`,
         coachDetails: [
+          ...(targetSummaryLine ? [targetSummaryLine] : []),
           options.compareAcrossSets
             ? `Outclassed in your ${item.guardianClass} ${item.slot} pool (cross-set comparison active).`
             : `Outclassed within your ${item.guardianClass} ${item.slot} ${item.setName} pool.`,
@@ -442,28 +675,25 @@ export function evaluateArmorVault(
           ...setDescLines,
         ],
         thresholdInsights,
-        cleanupReasons: [reason],
+        cleanupReasons: [`${higherTierNote} (${bestDominator.diffSummary})`],
         score,
       };
     }
 
-    // 4. Target Archetype Enforcement (when enabled in Cleanup mode)
-    const isOffTargetArchetype =
-      options.targetArchetypes.length > 0 &&
-      options.shardNonTargetArchetypes &&
-      !options.targetArchetypes.includes(item.archetype);
-
-    if (isOffTargetArchetype) {
+    // 4. Multi-Target Stat Matching (player-configured 3-stat targets)
+    if (hasActiveTargets && matchedTargets.length === 0) {
       if (options.protectSoleSetPiece && isSolePieceInSet && (item.setBonus || isHighPrioritySet)) {
         return {
           ...item,
+          rawStats,
           verdict: 'Keep — Set Bonus Piece',
           verdictCategory: 'keep',
+          matchedTargets,
           replacesItems,
           pveHealthWarning,
-          coachHeadline: `Protected sole ${item.setName} ${item.slot} (off-target ${item.archetype} archetype)`,
+          coachHeadline: `Protected sole ${item.setName} ${item.slot} (off-target ${item.archetype} roll)`,
           coachDetails: [
-            `Held only because "Protect Sole Set Piece" is enabled while targeting ${options.targetArchetypes.join(', ')}.`,
+            `Held because "Protect sole set piece" is enabled, though stats don't match your active targets.`,
             ARCHETYPE_INFO[item.archetype].summary,
             ...setDescLines,
           ],
@@ -472,10 +702,59 @@ export function evaluateArmorVault(
         };
       }
 
+      const activeNames = enabledTargets.map((t) => t.name).join(', ');
+      if (options.shardOffTargetRolls) {
+        return {
+          ...item,
+          rawStats,
+          verdict: 'Off-Target Stats — Safe to Shard',
+          verdictCategory: 'shard',
+          matchedTargets,
+          replacesItems,
+          pveHealthWarning,
+          coachHeadline: `${item.archetype} roll doesn't match your active stat targets (${activeNames})`,
+          coachDetails: [
+            ARCHETYPE_INFO[item.archetype].summary,
+            ...setDescLines,
+          ],
+          thresholdInsights,
+          cleanupReasons: [`Stats do not align with any active 3-stat target (${activeNames})`],
+          score,
+        };
+      }
+
       return {
         ...item,
+        rawStats,
+        verdict: 'Off-Target Stats',
+        verdictCategory: 'review',
+        matchedTargets,
+        replacesItems,
+        pveHealthWarning,
+        coachHeadline: `${item.archetype} roll — doesn't match your active stat targets`,
+        coachDetails: [
+          `Active targets: ${activeNames}.`,
+          ARCHETYPE_INFO[item.archetype].summary,
+          ...setDescLines,
+        ],
+        thresholdInsights,
+        score,
+      };
+    }
+
+    // 5. Legacy single-archetype filter (if enabled in Cleanup mode)
+    const isOffTargetArchetype =
+      options.targetArchetypes.length > 0 &&
+      options.shardNonTargetArchetypes &&
+      !options.targetArchetypes.includes(item.archetype);
+
+    if (isOffTargetArchetype) {
+      return {
+        ...item,
+        rawStats,
         verdict: 'Off-Archetype — Safe to Shard',
         verdictCategory: 'shard',
+        matchedTargets,
         replacesItems,
         pveHealthWarning,
         coachHeadline: `${item.archetype} archetype excluded — targeting ${options.targetArchetypes.join(', ')}`,
@@ -491,21 +770,26 @@ export function evaluateArmorVault(
       };
     }
 
-    // 5. Minimum Tier & Minimum Base Total Threshold Checks
+    // 6. Lower Tier / Below Total WITHOUT a higher-tier replacement:
+    // NEVER mark Safe to Dismantle solely for being lower tier — keep safely in Needs Review!
+    const baseTotal = rawStats?.total ?? item.stats.total;
     const belowTier = item.armorTier < options.minArmorTier;
-    const belowTotal = item.stats.total < options.minBaseTotal;
+    const belowTotal = baseTotal < options.minBaseTotal;
 
     if (belowTier || belowTotal) {
       if (options.protectSoleSetPiece && isSolePieceInSet && (item.setBonus || isHighPrioritySet)) {
         return {
           ...item,
+          rawStats,
           verdict: 'Keep — Set Bonus Piece',
           verdictCategory: 'keep',
+          matchedTargets,
           replacesItems,
           pveHealthWarning,
           coachHeadline: `Only ${item.setName} ${item.slot} for your ${item.guardianClass} — hold for set bonus`,
           coachDetails: [
-            `Tier ${item.armorTier} (${item.stats.total} base) is below threshold, but this is your sole ${item.setName} ${item.slot} so keeping it preserves 2pc/4pc set activation.`,
+            ...(targetSummaryLine ? [targetSummaryLine] : []),
+            `Tier ${item.armorTier} (${baseTotal} base) is kept because no higher-tier piece exists in this set/slot yet.`,
             ARCHETYPE_INFO[item.archetype].summary,
             ...setDescLines,
           ],
@@ -514,42 +798,56 @@ export function evaluateArmorVault(
         };
       }
 
-      const reasons: string[] = [];
-      if (belowTier) {
-        reasons.push(`Tier ${item.armorTier} is below minimum Tier ${options.minArmorTier} threshold`);
-      }
-      if (belowTotal) {
-        reasons.push(`${item.stats.total} base stats is below minimum ${options.minBaseTotal} total threshold`);
-      }
-
       return {
         ...item,
-        verdict: belowTier && item.armorTier <= 3 ? 'Low Tier — Replace Later' : 'Below Threshold — Safe to Shard',
-        verdictCategory: 'shard',
+        rawStats,
+        verdict: 'Lower Tier — Keep Until Upgraded',
+        verdictCategory: 'review',
+        matchedTargets,
         replacesItems,
         pveHealthWarning,
-        coachHeadline: belowTier
-          ? `Below Tier ${options.minArmorTier} threshold (Tier ${item.armorTier}, ${item.stats.total} stats)`
-          : `Below ${options.minBaseTotal} base total threshold (${item.stats.total} stats, Tier ${item.armorTier})`,
+        coachHeadline: matchedTargets.length > 0
+          ? `Tier ${item.armorTier} matches ${matchedTargetNames} — no higher-tier copy exists yet`
+          : `Tier ${item.armorTier} (${baseTotal} base stats) — keep until a higher-tier copy with these stats drops`,
         coachDetails: [
-          hasHigherTierInSet
-            ? `You already own a higher-tier ${item.setName} ${item.slot}, making this roll redundant.`
-            : `Flagged by your active cleanup thresholds (Min Tier ${options.minArmorTier}, Min Total ${options.minBaseTotal}).`,
+          ...(targetSummaryLine ? [targetSummaryLine] : []),
+          `Not marked safe to dismantle because you don't have a higher-tier piece covering these target stats yet.`,
           ARCHETYPE_INFO[item.archetype].summary,
           ...setDescLines,
         ],
         thresholdInsights,
-        cleanupReasons: reasons,
         score,
       };
     }
 
-    // 6. Keepers (High Tier / Sole Set Anchor)
+    // 7. Keepers (Matches Stat Target / High Tier / Sole Set Anchor)
+    if (matchedTargets.length > 0) {
+      return {
+        ...item,
+        rawStats,
+        verdict: 'Keep — Matches Stat Target',
+        verdictCategory: 'keep',
+        matchedTargets,
+        replacesItems,
+        pveHealthWarning,
+        coachHeadline: `Tier ${item.armorTier} ${matchedTargetNames} winner (${matchedTargets[0].targetSum} target pts, ${item.stats.total} total)`,
+        coachDetails: [
+          targetSummaryLine!,
+          ARCHETYPE_INFO[item.archetype].summary,
+          ...setDescLines,
+        ],
+        thresholdInsights,
+        score,
+      };
+    }
+
     if (isSoleHighTierInSet && (item.setBonus || isHighPrioritySet)) {
       return {
         ...item,
+        rawStats,
         verdict: 'Keep — Set Bonus Piece',
         verdictCategory: 'keep',
+        matchedTargets,
         replacesItems,
         pveHealthWarning,
         coachHeadline: `Sole Tier ${item.armorTier} ${item.setName} ${item.slot} — core set-bonus anchor`,
@@ -565,11 +863,13 @@ export function evaluateArmorVault(
 
     return {
       ...item,
+      rawStats,
       verdict: 'Keep — High Tier',
       verdictCategory: 'keep',
+      matchedTargets,
       replacesItems,
       pveHealthWarning,
-      coachHeadline: `Tier ${item.armorTier} ${item.archetype} roll (${item.stats.total} base stats) — endgame keeper`,
+      coachHeadline: `Tier ${item.armorTier} ${item.archetype} roll (${item.stats.total} stats) — endgame keeper`,
       coachDetails: [
         ARCHETYPE_INFO[item.archetype].summary,
         ...setDescLines,

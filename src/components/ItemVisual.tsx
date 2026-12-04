@@ -22,7 +22,7 @@ function DestinyElementGlyph({ type }: { type?: WeaponItem['damageType'] }) {
       return (
         <svg
           viewBox="0 0 24 24"
-          className="w-4 h-4 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]"
+          className="w-5 h-5 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]"
           fill="none"
           aria-label="Void"
         >
@@ -38,7 +38,7 @@ function DestinyElementGlyph({ type }: { type?: WeaponItem['damageType'] }) {
       return (
         <svg
           viewBox="0 0 24 24"
-          className="w-4 h-4 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]"
+          className="w-5 h-5 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]"
           fill="none"
           aria-label="Solar"
         >
@@ -52,7 +52,7 @@ function DestinyElementGlyph({ type }: { type?: WeaponItem['damageType'] }) {
       return (
         <svg
           viewBox="0 0 24 24"
-          className="w-4 h-4 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]"
+          className="w-5 h-5 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]"
           fill="none"
           aria-label="Arc"
         >
@@ -66,7 +66,7 @@ function DestinyElementGlyph({ type }: { type?: WeaponItem['damageType'] }) {
       return (
         <svg
           viewBox="0 0 24 24"
-          className="w-4 h-4 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]"
+          className="w-5 h-5 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]"
           fill="none"
           aria-label="Stasis"
         >
@@ -78,7 +78,7 @@ function DestinyElementGlyph({ type }: { type?: WeaponItem['damageType'] }) {
       return (
         <svg
           viewBox="0 0 24 24"
-          className="w-4 h-4 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]"
+          className="w-5 h-5 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]"
           fill="none"
           aria-label="Strand"
         >
@@ -108,7 +108,7 @@ function SeasonWatermarkFallback() {
   return (
     <svg
       viewBox="0 0 24 24"
-      className="w-[14px] h-[14px] text-white/95 drop-shadow-[0_1px_1px_rgba(0,0,0,0.95)]"
+      className="w-[18px] h-[18px] text-white/95 drop-shadow-[0_1px_1px_rgba(0,0,0,0.95)]"
       fill="currentColor"
       aria-hidden="true"
     >
@@ -177,7 +177,7 @@ export function ItemVisual({
     : 'bg-gradient-to-br from-[#412657] via-[#2B193A] to-[#171022]';
 
   const sizeClass =
-    size === 'lg' ? 'w-[74px] h-[74px]' : size === 'sm' ? 'w-12 h-12' : 'w-14 h-14';
+    size === 'lg' ? 'w-[92px] h-[92px]' : size === 'sm' ? 'w-12 h-12' : 'w-14 h-14';
 
   const clampedTier = Math.max(0, Math.min(5, Math.round(tier)));
 
@@ -195,11 +195,11 @@ export function ItemVisual({
           className="w-full h-full object-cover"
         />
       ) : (
-        <div className="w-full h-full flex items-center justify-center pl-4 pt-2">
+        <div className="w-full h-full flex items-center justify-center pl-5 pt-2.5">
           {kind === 'armor' ? (
             <ArmorSlotGlyph slot={slot} />
           ) : (
-            <div className="w-7 h-7 rounded-sm border border-white/15 bg-black/25 flex items-center justify-center">
+            <div className="w-9 h-9 rounded-sm border border-white/15 bg-black/25 flex items-center justify-center">
               <DestinyElementGlyph type={damageType} />
             </div>
           )}
@@ -207,26 +207,26 @@ export function ItemVisual({
       )}
 
       {/* Left Translucent Strip: Season Badge (top) + Tier Diamonds (below) */}
-      <div className="absolute inset-y-0 left-0 w-[19px] bg-black/45 flex flex-col items-center pt-[3px] pointer-events-none">
+      <div className="absolute inset-y-0 left-0 w-[24px] bg-black/45 flex flex-col items-center pt-[4px] pointer-events-none">
         {seasonIcon && !seasonFailed ? (
           <img
             src={seasonIcon}
             alt=""
             referrerPolicy="no-referrer"
             onError={() => setSeasonFailed(true)}
-            className="w-[15px] h-[15px] object-contain drop-shadow-[0_1px_1px_rgba(0,0,0,0.95)]"
+            className="w-[19px] h-[19px] object-contain drop-shadow-[0_1px_1px_rgba(0,0,0,0.95)]"
           />
         ) : (
           <SeasonWatermarkFallback />
         )}
 
         {clampedTier > 0 && (
-          <div className="mt-[3px] flex flex-col items-center gap-[2.5px]">
+          <div className="mt-[4px] flex flex-col items-center gap-[3px]">
             {Array.from({ length: clampedTier }).map((_, idx) => (
               <svg
                 key={idx}
                 viewBox="0 0 10 10"
-                className="w-[7px] h-[7px] shrink-0 drop-shadow-[0_1px_1px_rgba(0,0,0,0.95)]"
+                className="w-[9px] h-[9px] shrink-0 drop-shadow-[0_1px_1px_rgba(0,0,0,0.95)]"
                 aria-hidden="true"
               >
                 <polygon points="5,0.4 9.6,5 5,9.6 0.4,5" fill="#DFC463" />
@@ -239,8 +239,8 @@ export function ItemVisual({
       {/* Top-Right: Power Level */}
       {typeof power === 'number' && power > 0 && (
         <span
-          className={`absolute top-[2px] right-[4px] font-sans font-bold leading-none text-white tabular-nums drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] pointer-events-none ${
-            power >= 1000 ? 'text-[11px]' : 'text-[14px]'
+          className={`absolute top-[3px] right-[5px] font-sans font-bold leading-none text-white tabular-nums drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] pointer-events-none ${
+            power >= 1000 ? 'text-[14px]' : 'text-[17px]'
           }`}
         >
           {power}
@@ -249,7 +249,7 @@ export function ItemVisual({
 
       {/* Middle-Right (Weapons): Damage Element Icon */}
       {kind === 'weapon' && damageType && (
-        <div className="absolute top-[20px] right-[4px] pointer-events-none">
+        <div className="absolute top-[25px] right-[5px] pointer-events-none">
           <DestinyElementGlyph type={damageType} />
         </div>
       )}

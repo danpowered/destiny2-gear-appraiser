@@ -1,20 +1,17 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  ArrowUpRight,
   CheckCircle2,
   HelpCircle,
   Lock,
   ShieldAlert,
   Sparkles,
   Swords,
+  ThumbsUp,
   Trash2,
-  Unlock,
-  X,
 } from 'lucide-react';
 import type {
   ArmorStats,
-  CombatMode,
   EvaluatedArmor,
   EvaluatedWeapon,
 } from '../types/destiny.ts';
@@ -23,14 +20,8 @@ import type { TileEntry } from './DestinyItemTile.tsx';
 interface DestinyTooltipProps {
   entry: TileEntry;
   anchorRect: DOMRect;
-  pinned: boolean;
-  coachMode: boolean;
-  combatMode: CombatMode;
   allArmor: EvaluatedArmor[];
   allWeapons: EvaluatedWeapon[];
-  busyLockIds: Set<string>;
-  onToggleLock: (instanceId: string, nextLocked: boolean) => void;
-  onClose: () => void;
 }
 
 const STAT_ORDER: Array<{ key: keyof Omit<ArmorStats, 'total'>; label: string }> = [
@@ -46,25 +37,30 @@ function ArmorTooltipCard({
   item,
   compareTo,
   headerLabel,
-  coachMode,
-  combatMode,
   showCoaching,
 }: {
   item: EvaluatedArmor;
   compareTo?: EvaluatedArmor;
   headerLabel?: string;
-  coachMode: boolean;
-  combatMode: CombatMode;
   showCoaching: boolean;
 }) {
   const isKeep = item.verdictCategory === 'keep';
+  const isReview = item.verdictCategory === 'review';
   const isLegacy = item.verdictCategory === 'legacy';
   const verdictColor = isKeep
     ? 'text-emerald-400'
-    : isLegacy
-      ? 'text-amber-400'
-      : 'text-rose-400';
-  const VerdictIcon = isKeep ? CheckCircle2 : isLegacy ? ShieldAlert : Trash2;
+    : isReview
+      ? 'text-sky-400'
+      : isLegacy
+        ? 'text-amber-400'
+        : 'text-rose-400';
+  const VerdictIcon = isKeep
+    ? CheckCircle2
+    : isReview
+      ? HelpCircle
+      : isLegacy
+        ? ShieldAlert
+        : Trash2;
 
   const isExotic = item.tierType === 'Exotic';
   const headerBg = isExotic
@@ -127,11 +123,11 @@ function ArmorTooltipCard({
           const val = item.stats[key];
           const pct = Math.min(100, Math.round((val / 35) * 100));
           const delta = compareTo ? val - compareTo.stats[key] : null;
-          const isHealthWarn = combatMode === 'PvE' && key === 'health' && val >= 18;
-          const isSpike = val >= 20 && !isHealthWarn;
+          const isTargetStat = item.matchedTargets?.some((t) => t.stats.includes(key)) ?? false;
+          const isSpike = val >= 20;
 
-          const barFill = isHealthWarn
-            ? 'bg-amber-400'
+          const barFill = isTargetStat
+            ? 'bg-[#E5A93C]'
             : isSpike
               ? item.armorTier === 5
                 ? 'bg-[#E5A93C]'
@@ -142,7 +138,9 @@ function ArmorTooltipCard({
             <div key={key} className="flex items-center gap-2 text-xs">
               <span
                 className={`w-16 text-right shrink-0 ${
-                  isHealthWarn ? 'text-amber-300' : 'text-slate-300'
+                  isTargetStat
+                    ? 'text-[#F5DC56] font-medium'
+                    : 'text-slate-300'
                 }`}
               >
                 {label}
@@ -172,9 +170,20 @@ function ArmorTooltipCard({
 
         {/* Total Row */}
         <div className="pt-1.5 mt-1.5 border-t border-white/[0.08] flex items-center justify-between text-xs">
-          <span className="text-slate-400 font-medium">Base Stat Total</span>
+          <span className="text-slate-400 font-medium">
+            {item.rawStats && item.rawStats.total !== item.stats.total
+              ? 'Projected MW Total'
+              : item.masterworked
+                ? 'Masterwork Total'
+                : 'Base Stat Total'}
+          </span>
           <div className="flex items-center gap-2 font-mono font-bold tabular-nums">
             <span className="text-white">{item.stats.total}</span>
+            {item.rawStats && item.rawStats.total !== item.stats.total && (
+              <span className="text-[10px] font-normal text-slate-400">
+                (Base {item.rawStats.total})
+              </span>
+            )}
             {totalDelta !== null && (
               <span
                 className={`text-[11px] ${
@@ -217,28 +226,26 @@ function ArmorTooltipCard({
             </p>
           )}
 
-          {coachMode && (
-            <ul className="space-y-1 text-[11px] text-slate-300 leading-snug">
-              {item.cleanupReasons?.map((reason, i) => (
-                <li key={`c-${i}`} className="flex items-start gap-1.5 text-rose-300">
-                  <span className="select-none">•</span>
-                  <span>{reason}</span>
-                </li>
-              ))}
-              {item.coachDetails.slice(0, 2).map((line, i) => (
-                <li key={`d-${i}`} className="flex items-start gap-1.5">
-                  <span className="text-slate-500 select-none">•</span>
-                  <span>{line}</span>
-                </li>
-              ))}
-              {item.thresholdInsights.slice(0, 2).map((insight, i) => (
-                <li key={`t-${i}`} className="flex items-start gap-1.5 text-sky-200/90">
-                  <span className="text-sky-400 select-none">•</span>
-                  <span>{insight}</span>
-                </li>
-              ))}
-            </ul>
-          )}
+          <ul className="space-y-1 text-[11px] text-slate-300 leading-snug">
+            {item.cleanupReasons?.map((reason, i) => (
+              <li key={`c-${i}`} className="flex items-start gap-1.5 text-rose-300">
+                <span className="select-none">•</span>
+                <span>{reason}</span>
+              </li>
+            ))}
+            {item.coachDetails.slice(0, 2).map((line, i) => (
+              <li key={`d-${i}`} className="flex items-start gap-1.5">
+                <span className="text-slate-500 select-none">•</span>
+                <span>{line}</span>
+              </li>
+            ))}
+            {item.thresholdInsights.slice(0, 2).map((insight, i) => (
+              <li key={`t-${i}`} className="flex items-start gap-1.5 text-sky-200/90">
+                <span className="text-sky-400 select-none">•</span>
+                <span>{insight}</span>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
     </div>
@@ -247,39 +254,43 @@ function ArmorTooltipCard({
 
 function WeaponTooltipCard({
   item,
+  compareTo,
   headerLabel,
-  coachMode,
   showCoaching,
 }: {
   item: EvaluatedWeapon;
+  compareTo?: EvaluatedWeapon;
   headerLabel?: string;
-  coachMode: boolean;
   showCoaching: boolean;
 }) {
   const isKeep = item.verdictCategory === 'keep';
   const isReview = item.verdictCategory === 'review';
 
   const verdictColor =
-    item.verdict === 'Keep (Multi-Perk Compression)'
-      ? 'text-[#E5A93C]'
-      : item.verdict === 'PvP Roll'
-        ? 'text-sky-400'
-        : isKeep
-          ? 'text-emerald-400'
-          : isReview
-            ? 'text-amber-400'
-            : 'text-rose-400';
+    item.verdict === 'Keep (Community God Roll)'
+      ? 'text-emerald-300'
+      : item.verdict === 'Keep (Multi-Perk Compression)'
+        ? 'text-[#E5A93C]'
+        : item.verdict === 'PvP Roll'
+          ? 'text-sky-400'
+          : isKeep
+            ? 'text-emerald-400'
+            : isReview
+              ? 'text-amber-400'
+              : 'text-rose-400';
 
   const VerdictIcon =
-    item.verdict === 'Keep (Multi-Perk Compression)'
-      ? Sparkles
-      : item.verdict === 'PvP Roll'
-        ? Swords
-        : isKeep
-          ? CheckCircle2
-          : isReview
-            ? HelpCircle
-            : Trash2;
+    item.verdict === 'Keep (Community God Roll)'
+      ? ThumbsUp
+      : item.verdict === 'Keep (Multi-Perk Compression)'
+        ? Sparkles
+        : item.verdict === 'PvP Roll'
+          ? Swords
+          : isKeep
+            ? CheckCircle2
+            : isReview
+              ? HelpCircle
+              : Trash2;
 
   return (
     <div className="w-[320px] sm:w-[340px] bg-[#10141E]/98 border border-white/20 rounded-md shadow-2xl overflow-hidden text-left">
@@ -331,18 +342,28 @@ function WeaponTooltipCard({
             Column 3
           </div>
           <div className="space-y-1">
-            {item.column3Perks.map((p, i) => (
-              <div
-                key={i}
-                className={`text-xs px-2 py-1 rounded border ${
-                  p.isActive
-                    ? 'bg-sky-500/15 border-sky-400/40 text-white font-medium'
-                    : 'bg-white/[0.02] border-white/[0.06] text-slate-300'
-                }`}
-              >
-                {p.name}
-              </div>
-            ))}
+            {item.column3Perks.map((p, i) => {
+              const sharedWithCompare = compareTo?.column3Perks.some(
+                (cp) => cp.name.toLowerCase() === p.name.toLowerCase()
+              );
+              return (
+                <div
+                  key={i}
+                  className={`text-xs px-2 py-1 rounded border flex items-center justify-between gap-1 ${
+                    compareTo && !sharedWithCompare
+                      ? 'bg-emerald-500/10 border-emerald-400/40 text-emerald-100 font-medium'
+                      : p.isActive
+                        ? 'bg-sky-500/15 border-sky-400/40 text-white font-medium'
+                        : 'bg-white/[0.02] border-white/[0.06] text-slate-300'
+                  }`}
+                >
+                  <span className="truncate">{p.name}</span>
+                  {compareTo && !sharedWithCompare && (
+                    <span className="text-[9px] font-mono text-emerald-300 shrink-0">DIFF</span>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
 
@@ -351,18 +372,28 @@ function WeaponTooltipCard({
             Column 4
           </div>
           <div className="space-y-1">
-            {item.column4Perks.map((p, i) => (
-              <div
-                key={i}
-                className={`text-xs px-2 py-1 rounded border ${
-                  p.isActive
-                    ? 'bg-[#E5A93C]/15 border-[#E5A93C]/40 text-white font-medium'
-                    : 'bg-white/[0.02] border-white/[0.06] text-slate-300'
-                }`}
-              >
-                {p.name}
-              </div>
-            ))}
+            {item.column4Perks.map((p, i) => {
+              const sharedWithCompare = compareTo?.column4Perks.some(
+                (cp) => cp.name.toLowerCase() === p.name.toLowerCase()
+              );
+              return (
+                <div
+                  key={i}
+                  className={`text-xs px-2 py-1 rounded border flex items-center justify-between gap-1 ${
+                    compareTo && !sharedWithCompare
+                      ? 'bg-emerald-500/10 border-emerald-400/40 text-emerald-100 font-medium'
+                      : p.isActive
+                        ? 'bg-[#E5A93C]/15 border-[#E5A93C]/40 text-white font-medium'
+                        : 'bg-white/[0.02] border-white/[0.06] text-slate-300'
+                  }`}
+                >
+                  <span className="truncate">{p.name}</span>
+                  {compareTo && !sharedWithCompare && (
+                    <span className="text-[9px] font-mono text-emerald-300 shrink-0">DIFF</span>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>
@@ -385,22 +416,41 @@ function WeaponTooltipCard({
 
           <p className="text-xs font-medium text-sky-300 leading-snug">{item.coachHeadline}</p>
 
-          {coachMode && (
-            <ul className="space-y-1 text-[11px] text-slate-300 leading-snug">
-              {item.cleanupReasons?.map((reason, i) => (
-                <li key={`c-${i}`} className="flex items-start gap-1.5 text-rose-300">
-                  <span className="select-none">•</span>
-                  <span>{reason}</span>
-                </li>
+          {item.bestCommunityMatch && (
+            <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/35 text-emerald-200 font-medium">
+                <ThumbsUp className="w-2.5 h-2.5" />
+                <span>
+                  {item.bestCommunityMatch.matchType === 'exact'
+                    ? 'Community Wishlist'
+                    : 'Wishlist Traits'}
+                </span>
+              </span>
+              {item.bestCommunityMatch.tags.slice(0, 3).map((tag) => (
+                <span
+                  key={tag}
+                  className="px-1.5 py-0.5 rounded bg-white/[0.06] border border-white/10 text-slate-300 font-mono"
+                >
+                  {tag}
+                </span>
               ))}
-              {item.coachDetails.slice(0, 3).map((line, i) => (
-                <li key={`d-${i}`} className="flex items-start gap-1.5">
-                  <span className="text-slate-500 select-none">•</span>
-                  <span>{line}</span>
-                </li>
-              ))}
-            </ul>
+            </div>
           )}
+
+          <ul className="space-y-1 text-[11px] text-slate-300 leading-snug">
+            {item.cleanupReasons?.map((reason, i) => (
+              <li key={`c-${i}`} className="flex items-start gap-1.5 text-rose-300">
+                <span className="select-none">•</span>
+                <span>{reason}</span>
+              </li>
+            ))}
+            {item.coachDetails.slice(0, 3).map((line, i) => (
+              <li key={`d-${i}`} className="flex items-start gap-1.5">
+                <span className="text-slate-500 select-none">•</span>
+                <span>{line}</span>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
     </div>
@@ -410,14 +460,8 @@ function WeaponTooltipCard({
 export function DestinyTooltip({
   entry,
   anchorRect,
-  pinned,
-  coachMode,
-  combatMode,
   allArmor,
   allWeapons,
-  busyLockIds,
-  onToggleLock,
-  onClose,
 }: DestinyTooltipProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number }>({
@@ -434,20 +478,31 @@ export function DestinyTooltip({
   if (entry.kind === 'armor') {
     if (entry.item.dominatedBy?.instanceId) {
       compareArmor = allArmor.find((a) => a.instanceId === entry.item.dominatedBy!.instanceId);
-      compareArmorLabel = entry.item.dominatedBy.isNearDuplicate
-        ? 'Almost Similar in Inventory'
-        : 'Better Piece in Inventory';
+      if (compareArmor) {
+        compareArmorLabel =
+          compareArmor.armorTier > entry.item.armorTier
+            ? `Higher-Tier in ${compareArmor.location}`
+            : entry.item.dominatedBy.isNearDuplicate
+              ? `Almost Similar in ${compareArmor.location}`
+              : `Better Piece in ${compareArmor.location}`;
+      }
     } else if (entry.item.replacesItems && entry.item.replacesItems.length > 0) {
       compareArmor = allArmor.find((a) => a.instanceId === entry.item.replacesItems![0].instanceId);
-      compareArmorLabel = 'Current Inventory Piece Replaced';
+      if (compareArmor) {
+        compareArmorLabel = `Replaces Piece in ${compareArmor.location}`;
+      }
     }
   } else {
     if (entry.item.betterCopyId) {
       compareWeapon = allWeapons.find((w) => w.instanceId === entry.item.betterCopyId);
-      compareWeaponLabel = 'Better Copy in Inventory';
+      if (compareWeapon) {
+        compareWeaponLabel = `Keeper Copy in ${compareWeapon.location}`;
+      }
     } else if (entry.item.replacesItems && entry.item.replacesItems.length > 0) {
       compareWeapon = allWeapons.find((w) => w.instanceId === entry.item.replacesItems![0].instanceId);
-      compareWeaponLabel = 'Current Inventory Copy Replaced';
+      if (compareWeapon) {
+        compareWeaponLabel = `Replaces Copy in ${compareWeapon.location}`;
+      }
     }
   }
 
@@ -484,56 +539,15 @@ export function DestinyTooltip({
     entry.item.instanceId,
     Boolean(compareArmor),
     Boolean(compareWeapon),
-    coachMode,
-    pinned,
   ]);
-
-  const busy = busyLockIds.has(entry.item.instanceId);
-  const isUpgrade = Boolean(entry.item.replacesItems && entry.item.replacesItems.length > 0);
 
   return (
     <div
       ref={containerRef}
       style={{ left: `${pos.left}px`, top: `${pos.top}px` }}
-      className={`fixed z-50 max-w-[calc(100vw-24px)] max-h-[calc(100vh-24px)] overflow-y-auto ${
-        pinned ? 'pointer-events-auto' : 'pointer-events-none'
-      }`}
-      onClick={(e) => e.stopPropagation()}
+      className="fixed z-50 max-w-[calc(100vw-24px)] max-h-[calc(100vh-24px)] overflow-y-auto pointer-events-none"
     >
       <div className="space-y-2">
-        {/* Pinned Action Bar */}
-        {pinned && (
-          <div className="bg-[#0B0E14] border border-white/20 rounded-md px-3 py-1.5 flex items-center justify-between gap-3 shadow-lg">
-            <span className="text-[11px] text-slate-300 inline-flex items-center gap-1.5">
-              {isUpgrade && <ArrowUpRight className="w-3.5 h-3.5 text-emerald-400" />}
-              <span>Inspecting {entry.item.name}</span>
-            </span>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => onToggleLock(entry.item.instanceId, !entry.item.locked)}
-                className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded border transition-colors cursor-pointer disabled:opacity-50 ${
-                  entry.item.locked
-                    ? 'bg-white/10 border-white/20 text-white hover:bg-white/15'
-                    : 'bg-[#E5A93C] border-[#E5A93C] text-[#0B0E14] hover:bg-[#f0b953]'
-                }`}
-              >
-                {entry.item.locked ? <Unlock className="w-3 h-3" /> : <Lock className="w-3 h-3" />}
-                <span>{entry.item.locked ? 'Unlock' : 'Lock'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Close tooltip"
-                className="p-1 text-slate-400 hover:text-white rounded hover:bg-white/10 cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
-        )}
-
         {/* Tooltip Body (Single or Side-by-Side Compare) */}
         <div className="flex flex-col md:flex-row items-start gap-3">
           {entry.kind === 'armor' ? (
@@ -542,16 +556,12 @@ export function DestinyTooltip({
                 item={entry.item}
                 compareTo={compareArmor}
                 headerLabel={compareArmor ? 'Selected Drop / Item' : undefined}
-                coachMode={coachMode}
-                combatMode={combatMode}
                 showCoaching={true}
               />
               {compareArmor && (
                 <ArmorTooltipCard
                   item={compareArmor}
                   headerLabel={compareArmorLabel}
-                  coachMode={false}
-                  combatMode={combatMode}
                   showCoaching={false}
                 />
               )}
@@ -560,15 +570,15 @@ export function DestinyTooltip({
             <>
               <WeaponTooltipCard
                 item={entry.item}
+                compareTo={compareWeapon}
                 headerLabel={compareWeapon ? 'Selected Weapon' : undefined}
-                coachMode={coachMode}
                 showCoaching={true}
               />
               {compareWeapon && (
                 <WeaponTooltipCard
                   item={compareWeapon}
+                  compareTo={entry.item}
                   headerLabel={compareWeaponLabel}
-                  coachMode={false}
                   showCoaching={false}
                 />
               )}

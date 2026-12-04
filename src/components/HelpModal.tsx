@@ -71,17 +71,17 @@ export function HelpModal({ open, onClose, onJumpToSection }: HelpModalProps) {
                 <span>Latest Drops &amp; Postmaster</span>
               </div>
               <p className="text-slate-400">
-                Appraises items in your <strong className="text-slate-200">Postmaster</strong> and <strong className="text-slate-200">Inventory</strong> directly against your full Vault so you can spot upgrades, lock keepers, and dismantle trash in seconds.
+                Appraises <strong className="text-slate-200">Postmaster</strong> and latest session drops against your Vault and the <strong className="text-slate-200">DIM Community Wishlist (voltron.txt)</strong>, highlighting PvE, PvP, and buildcraft synergy rolls.
               </p>
             </div>
 
             <div className="bg-[#0B0E14] border border-white/[0.08] rounded-lg p-4 space-y-1.5">
               <div className="flex items-center gap-2 text-white font-semibold">
                 <GraduationCap className="w-4 h-4 text-emerald-400" />
-                <span>Full Inventory Cleanup</span>
+                <span>3-Stat Targets &amp; Cleanup</span>
               </div>
               <p className="text-slate-400">
-                Tune <strong className="text-slate-200">Stat Tolerance</strong>, <strong className="text-slate-200">Min Total/Tier</strong>, and <strong className="text-slate-200">Target Archetypes</strong> to thin out near-identical rolls across sets and weapon archetypes.
+                Add <strong className="text-slate-200">3-Stat Armor Targets</strong> (e.g. Weapons · Super · Grenade, Health · Weapons · Class). See <strong className="text-slate-200">How Scoring Works</strong> below for PvE vs. PvP stat guidance.
               </p>
             </div>
 

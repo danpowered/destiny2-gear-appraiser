@@ -13,9 +13,11 @@ import { HelpModal } from './components/HelpModal.tsx';
 import { InventoryCleanupView } from './components/InventoryCleanupView.tsx';
 import { LatestDropsView } from './components/LatestDropsView.tsx';
 import { ReferenceSections } from './components/ReferenceSections.tsx';
+import { StatTargetsPanel } from './components/StatTargetsPanel.tsx';
 import { DEMO_VAULT_PROFILE } from './data/demoVault.ts';
 import {
   DEFAULT_ARMOR_CLEANUP_OPTIONS,
+  DEFAULT_STAT_TARGETS,
   evaluateArmorVault,
 } from './engine/armorEvaluator.ts';
 import {
@@ -24,7 +26,7 @@ import {
 } from './engine/weaponEvaluator.ts';
 import type {
   ArmorCleanupOptions,
-  CombatMode,
+  ArmorStatTarget,
   GuardianProfile,
   WeaponCleanupOptions,
 } from './types/destiny.ts';
@@ -55,8 +57,64 @@ export default function App() {
 
   // Two-mode app architecture: Latest Gear Appraisal (main) vs Full Inventory Cleanup
   const [primaryTab, setPrimaryTab] = useState<PrimaryTab>('latest');
-  const [coachMode, setCoachMode] = useState<boolean>(true);
-  const [combatMode, setCombatMode] = useState<CombatMode>('PvE');
+
+  // Persistent multi-target 3-stat armor goals (shared by Latest Drops & Cleanup)
+  const [statTargets, setStatTargets] = useState<ArmorStatTarget[]>(() => {
+    try {
+      const raw = localStorage.getItem('d2ga_stat_targets_v2');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed as ArmorStatTarget[];
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    return DEFAULT_STAT_TARGETS;
+  });
+
+  const [shardOffTargetRolls, setShardOffTargetRolls] = useState<boolean>(() => {
+    try {
+      const raw = localStorage.getItem('d2ga_shard_off_target_v2');
+      if (raw !== null) return raw === 'true';
+    } catch {
+      // Ignore storage errors
+    }
+    return false;
+  });
+
+  const [assumeMasterworked, setAssumeMasterworked] = useState<boolean>(() => {
+    try {
+      const raw = localStorage.getItem('d2ga_assume_mw_v1');
+      if (raw !== null) return raw === 'true';
+    } catch {
+      // Ignore storage errors
+    }
+    return true;
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('d2ga_stat_targets_v2', JSON.stringify(statTargets));
+    } catch {
+      // Ignore
+    }
+  }, [statTargets]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('d2ga_shard_off_target_v2', String(shardOffTargetRolls));
+    } catch {
+      // Ignore
+    }
+  }, [shardOffTargetRolls]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('d2ga_assume_mw_v1', String(assumeMasterworked));
+    } catch {
+      // Ignore
+    }
+  }, [assumeMasterworked]);
 
   // Cleanup Mode exposed thresholds & archetype targeting
   const [armorCleanupOptions, setArmorCleanupOptions] = useState<ArmorCleanupOptions>(
@@ -214,34 +272,57 @@ export default function App() {
     }
   };
 
-  // Baseline evaluation for Latest Drops (always compares against full vault with standard rules)
+  // Baseline evaluation for Latest Drops (uses player's 3-stat targets + standard comparison rules)
   const latestEvaluatedArmor = useMemo(
-    () => evaluateArmorVault(activeProfile.armor, combatMode, DEFAULT_ARMOR_CLEANUP_OPTIONS),
-    [activeProfile.armor, combatMode]
+    () =>
+      evaluateArmorVault(activeProfile.armor, {
+        ...DEFAULT_ARMOR_CLEANUP_OPTIONS,
+        statTargets,
+        shardOffTargetRolls,
+        assumeMasterworked,
+      }),
+    [activeProfile.armor, statTargets, shardOffTargetRolls, assumeMasterworked]
   );
 
   const latestEvaluatedWeapons = useMemo(
-    () => evaluateWeaponVault(activeProfile.weapons, combatMode, DEFAULT_WEAPON_CLEANUP_OPTIONS),
-    [activeProfile.weapons, combatMode]
+    () => evaluateWeaponVault(activeProfile.weapons, DEFAULT_WEAPON_CLEANUP_OPTIONS),
+    [activeProfile.weapons]
   );
 
   // Threshold-driven evaluation for Full Inventory Cleanup
+  const effectiveCleanupArmorOptions = useMemo<ArmorCleanupOptions>(
+    () => ({
+      ...armorCleanupOptions,
+      statTargets,
+      shardOffTargetRolls,
+      assumeMasterworked,
+    }),
+    [armorCleanupOptions, statTargets, shardOffTargetRolls, assumeMasterworked]
+  );
+
   const cleanupEvaluatedArmor = useMemo(
-    () => evaluateArmorVault(activeProfile.armor, combatMode, armorCleanupOptions),
-    [activeProfile.armor, combatMode, armorCleanupOptions]
+    () => evaluateArmorVault(activeProfile.armor, effectiveCleanupArmorOptions),
+    [activeProfile.armor, effectiveCleanupArmorOptions]
   );
 
   const cleanupEvaluatedWeapons = useMemo(
-    () => evaluateWeaponVault(activeProfile.weapons, combatMode, weaponCleanupOptions),
-    [activeProfile.weapons, combatMode, weaponCleanupOptions]
+    () => evaluateWeaponVault(activeProfile.weapons, weaponCleanupOptions),
+    [activeProfile.weapons, weaponCleanupOptions]
   );
 
   const latestBadge = useMemo(() => {
     const all = [...latestEvaluatedArmor, ...latestEvaluatedWeapons];
     const postmaster = all.filter((i) => i.location === 'Postmaster').length;
-    const recent = all.filter((i) => i.location === 'Postmaster' || i.location === 'Inventory').length;
+    const sessionStartMs = activeProfile.lastSession?.startedAt
+      ? Date.parse(activeProfile.lastSession.startedAt)
+      : Date.now() - 3 * 3600_000;
+    const recent = all.filter((i) => {
+      if (i.location === 'Postmaster') return true;
+      if (i.lootedAt && !i.isBaseline && Date.parse(i.lootedAt) >= sessionStartMs) return true;
+      return false;
+    }).length;
     return { postmaster, recent };
-  }, [latestEvaluatedArmor, latestEvaluatedWeapons]);
+  }, [latestEvaluatedArmor, latestEvaluatedWeapons, activeProfile.lastSession?.startedAt]);
 
   // Single item lock/unlock
   const handleToggleLock = async (instanceId: string, nextLocked: boolean) => {
@@ -703,7 +784,7 @@ export default function App() {
               <div className="min-w-0">
                 <div className="text-sm font-semibold truncate">Latest Drops &amp; Postmaster</div>
                 <div className="text-xs text-slate-400 truncate">
-                  Fast keep-or-shard calls on new drops vs. your Vault
+                  Postmaster &amp; latest session drops compared against your Vault
                 </div>
               </div>
             </div>
@@ -743,7 +824,7 @@ export default function App() {
               <div className="min-w-0">
                 <div className="text-sm font-semibold truncate">Full Inventory Cleanup</div>
                 <div className="text-xs text-slate-400 truncate">
-                  Thin near-duplicates, target archetypes &amp; tune thresholds
+                  Thin near-duplicates, compare sets &amp; tune thresholds
                 </div>
               </div>
             </div>
@@ -754,41 +835,60 @@ export default function App() {
         </div>
 
         {/* Active Tab Workspace */}
-        {primaryTab === 'latest' ? (
-          <LatestDropsView
-            evaluatedArmor={latestEvaluatedArmor}
-            evaluatedWeapons={latestEvaluatedWeapons}
-            combatMode={combatMode}
-            onCombatModeChange={setCombatMode}
-            coachMode={coachMode}
-            onCoachModeChange={setCoachMode}
-            loadingProfile={loadingProfile}
-            busyLockIds={busyLockIds}
-            batchBusy={batchBusy}
-            onToggleLock={handleToggleLock}
-            onBatchLock={handleBatchLock}
-          />
-        ) : (
-          <InventoryCleanupView
-            evaluatedArmor={cleanupEvaluatedArmor}
-            evaluatedWeapons={cleanupEvaluatedWeapons}
-            combatMode={combatMode}
-            onCombatModeChange={setCombatMode}
-            coachMode={coachMode}
-            onCoachModeChange={setCoachMode}
-            armorOptions={armorCleanupOptions}
-            onArmorOptionsChange={setArmorCleanupOptions}
-            weaponOptions={weaponCleanupOptions}
-            onWeaponOptionsChange={setWeaponCleanupOptions}
-            loadingProfile={loadingProfile}
-            busyLockIds={busyLockIds}
-            onToggleLock={handleToggleLock}
-            membershipType={activeProfile.membershipType}
-            defaultCharacterId={activeProfile.characters[0]?.characterId ?? ''}
-            onBulkUnlockItems={handleBulkUnlockItems}
-            bulkProgress={bulkProgress}
-          />
-        )}
+        {(() => {
+          const hasEnabledTargets = statTargets.some((t) => t.enabled);
+          const statTargetsPanel = (
+            <StatTargetsPanel
+              targets={statTargets}
+              onTargetsChange={setStatTargets}
+            />
+          );
+
+          return primaryTab === 'latest' ? (
+            <LatestDropsView
+              evaluatedArmor={latestEvaluatedArmor}
+              evaluatedWeapons={latestEvaluatedWeapons}
+              lastSession={activeProfile.lastSession}
+              hasSnapshotHistory={activeProfile.hasSnapshotHistory}
+              vaultSource={vaultSource}
+              assumeMasterworked={assumeMasterworked}
+              onAssumeMasterworkedChange={setAssumeMasterworked}
+              shardOffTargetRolls={shardOffTargetRolls}
+              onShardOffTargetChange={setShardOffTargetRolls}
+              hasEnabledTargets={hasEnabledTargets}
+              statTargetsPanel={statTargetsPanel}
+              loadingProfile={loadingProfile}
+              busyLockIds={busyLockIds}
+              batchBusy={batchBusy}
+              onToggleLock={handleToggleLock}
+              onBatchLock={handleBatchLock}
+            />
+          ) : (
+            <InventoryCleanupView
+              evaluatedArmor={cleanupEvaluatedArmor}
+              evaluatedWeapons={cleanupEvaluatedWeapons}
+              assumeMasterworked={assumeMasterworked}
+              onAssumeMasterworkedChange={setAssumeMasterworked}
+              shardOffTargetRolls={shardOffTargetRolls}
+              onShardOffTargetChange={setShardOffTargetRolls}
+              hasEnabledTargets={hasEnabledTargets}
+              statTargetsPanel={statTargetsPanel}
+              armorOptions={effectiveCleanupArmorOptions}
+              onArmorOptionsChange={setArmorCleanupOptions}
+              weaponOptions={weaponCleanupOptions}
+              onWeaponOptionsChange={setWeaponCleanupOptions}
+              loadingProfile={loadingProfile}
+              busyLockIds={busyLockIds}
+              batchBusy={batchBusy}
+              onToggleLock={handleToggleLock}
+              onBatchLock={handleBatchLock}
+              membershipType={activeProfile.membershipType}
+              defaultCharacterId={activeProfile.characters[0]?.characterId ?? ''}
+              onBulkUnlockItems={handleBulkUnlockItems}
+              bulkProgress={bulkProgress}
+            />
+          );
+        })()}
 
         {/* Reference Cheat Sheets */}
         <ReferenceSections />

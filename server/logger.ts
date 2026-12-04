@@ -1,5 +1,5 @@
 export type LogLevel = 'info' | 'warn' | 'error';
-export type LogSource = 'OAuth' | 'Manifest' | 'BungieAPI' | 'Server';
+export type LogSource = 'OAuth' | 'Manifest' | 'BungieAPI' | 'Wishlist' | 'Server';
 
 export interface DiagnosticLogEntry {
   id: number;

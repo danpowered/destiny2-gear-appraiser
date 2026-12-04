@@ -7,12 +7,15 @@ import type {
   CharacterSummary,
   GuardianClass,
   GuardianProfile,
+  PlaySessionInfo,
   WeaponItem,
   WeaponPerk,
 } from '../src/types/destiny.ts';
 import { addLog } from './logger.ts';
 import { getManifestBundle, type CompactItemDef, type ManifestBundle } from './manifest.ts';
 import type { BungieSession } from './session.ts';
+import { resolveItemSnapshotTimestamps } from './snapshots.ts';
+import { getWishlistBundle, matchWeaponsAgainstWishlist } from './wishlist.ts';
 
 const BUNGIE_PLATFORM = 'https://www.bungie.net/Platform';
 
@@ -390,18 +393,93 @@ export async function fetchLiveDestinyProfile(accessToken: string): Promise<Guar
 
   // Load manifest sequentially first so peak memory never overlaps with profile JSON
   const manifest = await getManifestBundle(false);
+  const wishlistPromise = getWishlistBundle(false).catch(() => null);
   const profileRes = await bungieAuthedGet<any>(
     `/Destiny2/${chosen.membershipType}/Profile/${chosen.membershipId}/?components=102,200,201,205,300,302,304,305,310`,
     accessToken
   );
 
   const charactersRaw = profileRes.characters?.data ?? {};
-  const characters: CharacterSummary[] = Object.entries(charactersRaw).map(([charId, c]: [string, any]) => ({
+  const characterEntries = Object.entries(charactersRaw) as Array<[string, any]>;
+  const characters: CharacterSummary[] = characterEntries.map(([charId, c]) => ({
     characterId: charId,
     guardianClass: CLASS_MAP[Number(c.classType ?? 0)] ?? 'Titan',
     light: Number(c.light ?? 0),
     emblemIcon: c.emblemPath ? `https://www.bungie.net${c.emblemPath}` : undefined,
   }));
+
+  // Determine most recently played character & compute Play Session window
+  let lastSession: PlaySessionInfo | undefined;
+  const sortedChars = [...characterEntries].sort(
+    (a, b) => Date.parse(b[1]?.dateLastPlayed ?? '') - Date.parse(a[1]?.dateLastPlayed ?? '')
+  );
+  const recentCharEntry = sortedChars[0];
+  if (recentCharEntry) {
+    const [recentCharId, recentChar] = recentCharEntry;
+    const recentClass = CLASS_MAP[Number(recentChar.classType ?? 0)] ?? 'Titan';
+    const endedMs = Date.parse(recentChar.dateLastPlayed ?? '') || Date.now();
+    const sessionMinutes = Number(recentChar.minutesPlayedThisSession ?? 0);
+
+    if (sessionMinutes > 0) {
+      const startedMs = endedMs - sessionMinutes * 60_000;
+      lastSession = {
+        startedAt: new Date(startedMs).toISOString(),
+        endedAt: new Date(endedMs).toISOString(),
+        durationMinutes: Math.max(1, Math.round(sessionMinutes)),
+        characterClass: recentClass,
+        source: 'bungie_session',
+      };
+    } else {
+      // Cluster recent activities (gap <= 45 min) to find when the most recent play session started
+      try {
+        const hist = await bungieAuthedGet<{ activities?: any[] }>(
+          `/Destiny2/${chosen.membershipType}/Account/${chosen.membershipId}/Character/${recentCharId}/Stats/Activities/?count=12&mode=0`,
+          accessToken
+        );
+        const acts = (hist.activities ?? [])
+          .map((act) => {
+            const startMs = Date.parse(act.period ?? '');
+            const durSec = Number(act.values?.activityDurationSeconds?.basic?.value ?? 600);
+            return { startMs, endMs: startMs + durSec * 1000 };
+          })
+          .filter((a) => Number.isFinite(a.startMs))
+          .sort((a, b) => b.startMs - a.startMs);
+
+        if (acts.length > 0) {
+          let clusterStart = acts[0].startMs;
+          const clusterEnd = Math.max(endedMs, acts[0].endMs);
+          for (let i = 1; i < acts.length; i++) {
+            const gapMs = clusterStart - acts[i].endMs;
+            if (gapMs <= 45 * 60_000) {
+              clusterStart = acts[i].startMs;
+            } else {
+              break;
+            }
+          }
+          lastSession = {
+            startedAt: new Date(clusterStart).toISOString(),
+            endedAt: new Date(clusterEnd).toISOString(),
+            durationMinutes: Math.max(1, Math.round((clusterEnd - clusterStart) / 60_000)),
+            characterClass: recentClass,
+            source: 'activity_history',
+          };
+        }
+      } catch {
+        // Privacy settings may hide activity history; fall back gracefully below
+      }
+
+      if (!lastSession) {
+        const fallbackStart = endedMs - 120 * 60_000;
+        lastSession = {
+          startedAt: new Date(fallbackStart).toISOString(),
+          endedAt: new Date(endedMs).toISOString(),
+          durationMinutes: 120,
+          characterClass: recentClass,
+          source: 'bungie_session',
+        };
+      }
+    }
+  }
 
   const defaultCharId = characters[0]?.characterId ?? '';
 
@@ -436,6 +514,13 @@ export async function fetchLiveDestinyProfile(accessToken: string): Promise<Guar
       collectedItems.push({ raw: item, location: 'Equipped', characterId: charId });
     }
   }
+
+  const snapshot = await resolveItemSnapshotTimestamps(
+    chosen.membershipId,
+    collectedItems
+      .map((c) => c.raw.itemInstanceId as string | undefined)
+      .filter((id): id is string => Boolean(id))
+  );
 
   const armor: ArmorItem[] = [];
   const weapons: WeaponItem[] = [];
@@ -487,6 +572,7 @@ export async function fetchLiveDestinyProfile(accessToken: string): Promise<Guar
         ? inferTierFromTotal(stats.total, explicitGearTier)
         : 0;
 
+      const snapMeta = snapshot.metaByInstance.get(instanceId);
       armor.push({
         instanceId,
         itemHash: String(raw.itemHash),
@@ -509,6 +595,8 @@ export async function fetchLiveDestinyProfile(accessToken: string): Promise<Guar
         location: entry.location,
         characterId: entry.characterId,
         membershipType: chosen.membershipType,
+        lootedAt: snapMeta?.lootedAt,
+        isBaseline: snapMeta?.isBaseline,
       });
       continue;
     }
@@ -581,6 +669,22 @@ export async function fetchLiveDestinyProfile(accessToken: string): Promise<Guar
       col3Perks.push(...extractPerksAtIndex(col3Idx, 3));
       col4Perks.push(...extractPerksAtIndex(col4Idx, 4));
 
+      // Collect all barrel/mag/trait/origin perk hashes & normalized names for full wishlist matching
+      const allPerkHashSet = new Set<string>();
+      const allPerkNameSet = new Set<string>();
+      for (const sIdx of perkSocketIndexes) {
+        const activeH = socketsArr[sIdx]?.plugHash;
+        const avail = plugsMap[String(sIdx)] ?? (activeH ? [{ plugItemHash: activeH }] : []);
+        for (const p of avail) {
+          const ph = String(p.plugItemHash);
+          allPerkHashSet.add(ph);
+          const pDef = manifest.items[ph];
+          if (pDef?.name) {
+            allPerkNameSet.add(pDef.name.replace(/^enhanced\s+/i, '').trim().toLowerCase());
+          }
+        }
+      }
+
       if (originIdx !== undefined && originIdx !== col4Idx) {
         const oHash = socketsArr[originIdx]?.plugHash;
         const oDef = oHash ? manifest.items[String(oHash)] : undefined;
@@ -602,6 +706,7 @@ export async function fetchLiveDestinyProfile(accessToken: string): Promise<Guar
                 ? 3
                 : 2;
 
+      const snapMeta = snapshot.metaByInstance.get(instanceId);
       weapons.push({
         instanceId,
         itemHash: String(raw.itemHash),
@@ -619,14 +724,21 @@ export async function fetchLiveDestinyProfile(accessToken: string): Promise<Guar
         enhanced,
         column3Perks: col3Perks,
         column4Perks: col4Perks,
+        allPerkHashes: Array.from(allPerkHashSet),
+        allPerkNames: Array.from(allPerkNameSet),
         originTrait,
         locked,
         location: entry.location,
         characterId: entry.characterId,
         membershipType: chosen.membershipType,
+        lootedAt: snapMeta?.lootedAt,
+        isBaseline: snapMeta?.isBaseline,
       });
     }
   }
+
+  const wishlist = await wishlistPromise;
+  matchWeaponsAgainstWishlist(weapons, wishlist, manifest);
 
   const displayName =
     chosen.bungieGlobalDisplayName ||
@@ -645,5 +757,7 @@ export async function fetchLiveDestinyProfile(accessToken: string): Promise<Guar
     weapons,
     source: 'live',
     fetchedAt: new Date().toISOString(),
+    lastSession,
+    hasSnapshotHistory: snapshot.hasSnapshotHistory,
   };
 }
