@@ -33,6 +33,71 @@ const STAT_ORDER: Array<{ key: keyof Omit<ArmorStats, 'total'>; label: string }>
   { key: 'super', label: 'Super' },
 ];
 
+function TooltipRarityHeader({
+  name,
+  subtitle,
+  power,
+  tier,
+  isLegacy,
+  headerBg,
+}: {
+  name: string;
+  subtitle: string;
+  power: number;
+  tier: number;
+  isLegacy?: boolean;
+  headerBg: string;
+}) {
+  const clampedTier = Math.max(0, Math.min(5, Math.round(tier)));
+  const isHighTier = clampedTier >= 4;
+
+  return (
+    <div className={`${headerBg} flex items-stretch min-h-[56px]`}>
+      {/* Left Tier Diamond Strip matching the square slot visual language */}
+      {clampedTier > 0 && (
+        <div
+          className="w-[22px] shrink-0 bg-black/40 border-r border-white/10 flex flex-col items-center justify-center gap-[2.5px] py-1.5"
+          title={`Tier ${clampedTier}`}
+          aria-label={`Tier ${clampedTier}`}
+        >
+          {Array.from({ length: clampedTier }).map((_, idx) => (
+            <svg
+              key={idx}
+              viewBox="0 0 10 10"
+              className="w-[7px] h-[7px] shrink-0 drop-shadow-[0_1px_1px_rgba(0,0,0,0.95)]"
+              aria-hidden="true"
+            >
+              <polygon points="5,0.4 9.6,5 5,9.6 0.4,5" fill="#DFC463" />
+            </svg>
+          ))}
+        </div>
+      )}
+
+      <div className="flex-1 min-w-0 px-3 py-2 flex items-center justify-between gap-2.5">
+        <div className="min-w-0">
+          <h3
+            className={`font-display font-bold uppercase tracking-wide text-white leading-tight ${
+              isHighTier ? 'text-[16px]' : 'text-[18px]'
+            }`}
+          >
+            {name}
+          </h3>
+          <p className="text-[11px] text-white/80 mt-0.5 truncate">{subtitle}</p>
+        </div>
+
+        <div className="text-right shrink-0">
+          <div className="font-mono text-base font-bold tabular-nums text-[#F5DC56] leading-none">
+            {power}
+          </div>
+          {isLegacy && (
+            <div className="text-[10px] font-mono text-white/80 mt-1">Legacy 2.0</div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function ArmorTooltipCard({
   item,
   compareTo,
@@ -80,26 +145,14 @@ function ArmorTooltipCard({
       )}
 
       {/* Destiny 2 Rarity Header */}
-      <div className={`px-3.5 py-2.5 ${headerBg}`}>
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <h3 className="font-display text-sm font-bold uppercase tracking-wide text-white truncate">
-              {item.name}
-            </h3>
-            <p className="text-[11px] text-white/80">
-              {item.tierType} {item.slot} · {item.guardianClass}
-            </p>
-          </div>
-          <div className="text-right shrink-0">
-            <div className="font-mono text-base font-bold tabular-nums text-[#F5DC56] leading-none">
-              {item.power}
-            </div>
-            <div className="text-[10px] font-mono text-white/80 mt-0.5">
-              {item.isArmor3 ? `Tier ${item.armorTier}` : 'Legacy 2.0'}
-            </div>
-          </div>
-        </div>
-      </div>
+      <TooltipRarityHeader
+        name={item.name}
+        subtitle={`${item.tierType} ${item.slot} · ${item.guardianClass}`}
+        power={item.power}
+        tier={item.isArmor3 ? item.armorTier : 0}
+        isLegacy={!item.isArmor3}
+        headerBg={headerBg}
+      />
 
       {/* Metadata Bar */}
       <div className="px-3.5 py-2 bg-[#0B0E14]/90 border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-2 text-[11px]">
@@ -302,24 +355,13 @@ function WeaponTooltipCard({
       )}
 
       {/* Destiny 2 Weapon Rarity Header */}
-      <div className="px-3.5 py-2.5 bg-[#48295B] border-t-2 border-[#7E4D9B]">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <h3 className="font-display text-sm font-bold uppercase tracking-wide text-white truncate">
-              {item.name}
-            </h3>
-            <p className="text-[11px] text-white/80">
-              {item.damageType} {item.weaponType} · {item.ammoType}
-            </p>
-          </div>
-          <div className="text-right shrink-0">
-            <div className="font-mono text-base font-bold tabular-nums text-[#F5DC56] leading-none">
-              {item.power}
-            </div>
-            <div className="text-[10px] font-mono text-white/80 mt-0.5">Tier {item.weaponTier}</div>
-          </div>
-        </div>
-      </div>
+      <TooltipRarityHeader
+        name={item.name}
+        subtitle={`${item.damageType} ${item.weaponType} · ${item.ammoType}`}
+        power={item.power}
+        tier={item.weaponTier}
+        headerBg="bg-[#48295B] border-t-2 border-[#7E4D9B]"
+      />
 
       {/* Metadata Bar */}
       <div className="px-3.5 py-2 bg-[#0B0E14]/90 border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-2 text-[11px]">

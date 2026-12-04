@@ -94,7 +94,7 @@ function DestinyElementGlyph({ type }: { type?: WeaponItem['damageType'] }) {
       return (
         <svg
           viewBox="0 0 24 24"
-          className="w-3.5 h-3.5 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]"
+          className="w-4 h-4 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]"
           fill="none"
           aria-label="Kinetic"
         >
@@ -206,19 +206,24 @@ export function ItemVisual({
         </div>
       )}
 
-      {/* Left Translucent Strip: Season Badge (top) + Tier Diamonds (below) */}
-      <div className="absolute inset-y-0 left-0 w-[24px] bg-black/45 flex flex-col items-center pt-[4px] pointer-events-none">
-        {seasonIcon && !seasonFailed ? (
-          <img
-            src={seasonIcon}
-            alt=""
-            referrerPolicy="no-referrer"
-            onError={() => setSeasonFailed(true)}
-            className="w-[19px] h-[19px] object-contain drop-shadow-[0_1px_1px_rgba(0,0,0,0.95)]"
-          />
-        ) : (
-          <SeasonWatermarkFallback />
-        )}
+      {/* Season Watermark Full-Tile Overlay (Bungie iconWatermark is a 96x96 overlay with the crest & corner gradient in top-left) */}
+      {seasonIcon && !seasonFailed && (
+        <img
+          src={seasonIcon}
+          alt=""
+          referrerPolicy="no-referrer"
+          onError={() => setSeasonFailed(true)}
+          className="absolute inset-0 z-[1] w-full h-full object-cover pointer-events-none drop-shadow-[0_1px_1px_rgba(0,0,0,0.85)]"
+        />
+      )}
+
+      {/* Left Translucent Strip: Fallback Season Badge (when no Bungie watermark) + Tier Diamonds (below) */}
+      <div
+        className={`absolute inset-y-0 left-0 w-[24px] bg-black/45 flex flex-col items-center pointer-events-none ${
+          seasonIcon && !seasonFailed ? 'pt-[26px]' : 'pt-[4px]'
+        }`}
+      >
+        {(!seasonIcon || seasonFailed) && <SeasonWatermarkFallback />}
 
         {clampedTier > 0 && (
           <div className="mt-[4px] flex flex-col items-center gap-[3px]">

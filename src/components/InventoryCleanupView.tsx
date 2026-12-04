@@ -179,6 +179,53 @@ export function InventoryCleanupView({
     onArmorOptionsChange({ ...armorOptions, targetArchetypes: next });
   };
 
+  const activePreset = useMemo<'conservative' | 'balanced' | 'aggressive' | null>(() => {
+    if (
+      armorOptions.statTolerance === 0 &&
+      armorOptions.minBaseTotal === 54 &&
+      armorOptions.minArmorTier === 3 &&
+      armorOptions.targetArchetypes.length === 0 &&
+      !armorOptions.shardNonTargetArchetypes &&
+      !armorOptions.compareAcrossSets &&
+      armorOptions.protectSoleSetPiece &&
+      weaponOptions.groupBy === 'name' &&
+      weaponOptions.minWeaponTier === 1 &&
+      weaponOptions.keepSeparatePvpRoll &&
+      !weaponOptions.shardNeedsReview
+    ) {
+      return 'conservative';
+    }
+    if (
+      armorOptions.statTolerance === DEFAULT_ARMOR_CLEANUP_OPTIONS.statTolerance &&
+      armorOptions.minBaseTotal === DEFAULT_ARMOR_CLEANUP_OPTIONS.minBaseTotal &&
+      armorOptions.minArmorTier === DEFAULT_ARMOR_CLEANUP_OPTIONS.minArmorTier &&
+      armorOptions.targetArchetypes.length === 0 &&
+      !armorOptions.shardNonTargetArchetypes &&
+      armorOptions.compareAcrossSets === DEFAULT_ARMOR_CLEANUP_OPTIONS.compareAcrossSets &&
+      armorOptions.protectSoleSetPiece === DEFAULT_ARMOR_CLEANUP_OPTIONS.protectSoleSetPiece &&
+      weaponOptions.groupBy === DEFAULT_WEAPON_CLEANUP_OPTIONS.groupBy &&
+      weaponOptions.minWeaponTier === DEFAULT_WEAPON_CLEANUP_OPTIONS.minWeaponTier &&
+      weaponOptions.keepSeparatePvpRoll === DEFAULT_WEAPON_CLEANUP_OPTIONS.keepSeparatePvpRoll &&
+      weaponOptions.shardNeedsReview === DEFAULT_WEAPON_CLEANUP_OPTIONS.shardNeedsReview
+    ) {
+      return 'balanced';
+    }
+    if (
+      armorOptions.statTolerance === 5 &&
+      armorOptions.minBaseTotal === 66 &&
+      armorOptions.minArmorTier === 4 &&
+      armorOptions.compareAcrossSets &&
+      !armorOptions.protectSoleSetPiece &&
+      weaponOptions.groupBy === 'archetype_element' &&
+      weaponOptions.minWeaponTier === 3 &&
+      !weaponOptions.keepSeparatePvpRoll &&
+      weaponOptions.shardNeedsReview
+    ) {
+      return 'aggressive';
+    }
+    return null;
+  }, [armorOptions, weaponOptions]);
+
   const applyPreset = (preset: 'conservative' | 'balanced' | 'aggressive') => {
     if (preset === 'conservative') {
       onArmorOptionsChange({
@@ -196,15 +243,19 @@ export function InventoryCleanupView({
         minWeaponTier: 1,
         keepSeparatePvpRoll: true,
         shardNeedsReview: false,
-        useCommunityWishlist: true,
+        useCommunityWishlist: weaponOptions.useCommunityWishlist,
       });
     } else if (preset === 'balanced') {
       onArmorOptionsChange({
         ...DEFAULT_ARMOR_CLEANUP_OPTIONS,
         statTargets: armorOptions.statTargets,
         shardOffTargetRolls: armorOptions.shardOffTargetRolls,
+        assumeMasterworked: armorOptions.assumeMasterworked,
       });
-      onWeaponOptionsChange(DEFAULT_WEAPON_CLEANUP_OPTIONS);
+      onWeaponOptionsChange({
+        ...DEFAULT_WEAPON_CLEANUP_OPTIONS,
+        useCommunityWishlist: weaponOptions.useCommunityWishlist,
+      });
     } else {
       onArmorOptionsChange({
         ...armorOptions,
@@ -357,22 +408,37 @@ export function InventoryCleanupView({
               <span className="text-[11px] text-slate-400 mr-1">Presets:</span>
               <button
                 type="button"
+                aria-pressed={activePreset === 'conservative'}
                 onClick={() => applyPreset('conservative')}
-                className="px-2.5 py-1 text-[11px] font-medium bg-[#0B0E14] border border-white/10 rounded text-slate-300 hover:text-white cursor-pointer"
+                className={`px-2.5 py-1 text-[11px] font-medium rounded border transition-colors cursor-pointer ${
+                  activePreset === 'conservative'
+                    ? 'bg-emerald-500/15 border-emerald-400/50 text-emerald-200 font-semibold'
+                    : 'bg-[#0B0E14] border-white/10 text-slate-400 hover:text-white'
+                }`}
               >
                 Conservative
               </button>
               <button
                 type="button"
+                aria-pressed={activePreset === 'balanced'}
                 onClick={() => applyPreset('balanced')}
-                className="px-2.5 py-1 text-[11px] font-medium bg-[#0B0E14] border border-white/10 rounded text-slate-300 hover:text-white cursor-pointer"
+                className={`px-2.5 py-1 text-[11px] font-medium rounded border transition-colors cursor-pointer ${
+                  activePreset === 'balanced'
+                    ? 'bg-sky-500/20 border-sky-400/60 text-sky-200 font-semibold'
+                    : 'bg-[#0B0E14] border-white/10 text-slate-400 hover:text-white'
+                }`}
               >
                 Balanced
               </button>
               <button
                 type="button"
+                aria-pressed={activePreset === 'aggressive'}
                 onClick={() => applyPreset('aggressive')}
-                className="px-2.5 py-1 text-[11px] font-medium bg-rose-500/10 border border-rose-500/30 rounded text-rose-200 hover:bg-rose-500/20 cursor-pointer"
+                className={`px-2.5 py-1 text-[11px] font-medium rounded border transition-colors cursor-pointer ${
+                  activePreset === 'aggressive'
+                    ? 'bg-rose-500/20 border-rose-400/60 text-rose-200 font-semibold'
+                    : 'bg-[#0B0E14] border-white/10 text-slate-400 hover:text-rose-200'
+                }`}
               >
                 Aggressive Purge
               </button>

@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import {
-  PackageOpen,
+  Lock,
   Search,
   Sparkles,
   Trash2,
@@ -88,15 +88,19 @@ export function LatestDropsView({
   onBatchLock,
 }: LatestDropsViewProps) {
   const [timeSpan, setTimeSpan] = useState<TimeSpanPreset>('session');
-  const [includeUnlockedInventory, setIncludeUnlockedInventory] = useState<boolean>(false);
+  const [includeLockedInventory, setIncludeLockedInventory] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState('');
 
   const postmasterCount = useMemo(() => {
     return (
-      evaluatedArmor.filter((a) => a.location === 'Postmaster').length +
-      evaluatedWeapons.filter((w) => w.location === 'Postmaster').length
+      evaluatedArmor.filter(
+        (a) => a.location === 'Postmaster' && (includeLockedInventory || !a.locked)
+      ).length +
+      evaluatedWeapons.filter(
+        (w) => w.location === 'Postmaster' && (includeLockedInventory || !w.locked)
+      ).length
     );
-  }, [evaluatedArmor, evaluatedWeapons]);
+  }, [evaluatedArmor, evaluatedWeapons, includeLockedInventory]);
 
   const cutoffMs = useMemo(() => {
     const now = Date.now();
@@ -126,6 +130,9 @@ export function LatestDropsView({
     lootedAt?: string;
     isBaseline?: boolean;
   }) => {
+    // Hide locked (already managed) items by default so players only appraise undecided drops
+    if (!includeLockedInventory && item.locked) return false;
+
     // Postmaster items are ALWAYS "latest" as they haven't been decided on
     if (item.location === 'Postmaster') return true;
     if (timeSpan === 'postmaster_only') return false;
@@ -138,8 +145,8 @@ export function LatestDropsView({
       }
     }
 
-    // Optional fallback for unlocked Inventory items (especially useful on initial live sync baseline)
-    if (includeUnlockedInventory && item.location === 'Inventory' && !item.locked) {
+    // When "Include locked inventory" is enabled, also surface locked character inventory items
+    if (includeLockedInventory && item.location === 'Inventory' && item.locked) {
       return true;
     }
 
@@ -163,7 +170,7 @@ export function LatestDropsView({
         if (locDiff !== 0) return locDiff;
         return compareRecency(a, b);
       });
-  }, [evaluatedWeapons, cutoffMs, timeSpan, includeUnlockedInventory, searchQuery]);
+  }, [evaluatedWeapons, cutoffMs, timeSpan, includeLockedInventory, searchQuery]);
 
   const scopedArmor = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -181,7 +188,7 @@ export function LatestDropsView({
         if (locDiff !== 0) return locDiff;
         return compareRecency(a, b);
       });
-  }, [evaluatedArmor, cutoffMs, timeSpan, includeUnlockedInventory, searchQuery]);
+  }, [evaluatedArmor, cutoffMs, timeSpan, includeLockedInventory, searchQuery]);
 
   const activeWindowSummary = useMemo(() => {
     if (timeSpan === 'postmaster_only') {
@@ -277,17 +284,17 @@ export function LatestDropsView({
 
             <button
               type="button"
-              aria-pressed={includeUnlockedInventory}
-              onClick={() => setIncludeUnlockedInventory((v) => !v)}
-              title="Include unlocked items sitting in your character inventory even if they predate the selected time span"
+              aria-pressed={includeLockedInventory}
+              onClick={() => setIncludeLockedInventory((v) => !v)}
+              title="Include already-locked items from your inventory, Postmaster, and recent drops (unchecked by default so only undecided drops appear)"
               className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                includeUnlockedInventory
+                includeLockedInventory
                   ? 'bg-sky-500/15 border-sky-400/50 text-sky-200'
                   : 'bg-[#0B0E14] border-white/10 text-slate-400 hover:text-white'
               }`}
             >
-              <PackageOpen className="w-3.5 h-3.5" />
-              <span>Include unlocked inventory</span>
+              <Lock className="w-3.5 h-3.5" />
+              <span>Include locked inventory</span>
             </button>
           </div>
 
@@ -337,8 +344,16 @@ export function LatestDropsView({
           onToggleLock={onToggleLock}
           onBatchLock={onBatchLock}
           batchBusy={batchBusy}
-          emptyWeaponsMessage="No weapons in Postmaster or the selected time span."
-          emptyArmorMessage="No armor pieces in Postmaster or the selected time span."
+          emptyWeaponsMessage={
+            includeLockedInventory
+              ? 'No weapons in Postmaster or the selected time span.'
+              : 'No unlocked weapons in Postmaster or the selected time span.'
+          }
+          emptyArmorMessage={
+            includeLockedInventory
+              ? 'No armor pieces in Postmaster or the selected time span.'
+              : 'No unlocked armor pieces in Postmaster or the selected time span.'
+          }
         />
       )}
     </div>

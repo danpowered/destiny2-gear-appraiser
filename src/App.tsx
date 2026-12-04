@@ -312,11 +312,12 @@ export default function App() {
 
   const latestBadge = useMemo(() => {
     const all = [...latestEvaluatedArmor, ...latestEvaluatedWeapons];
-    const postmaster = all.filter((i) => i.location === 'Postmaster').length;
+    const postmaster = all.filter((i) => !i.locked && i.location === 'Postmaster').length;
     const sessionStartMs = activeProfile.lastSession?.startedAt
       ? Date.parse(activeProfile.lastSession.startedAt)
       : Date.now() - 3 * 3600_000;
     const recent = all.filter((i) => {
+      if (i.locked) return false;
       if (i.location === 'Postmaster') return true;
       if (i.lootedAt && !i.isBaseline && Date.parse(i.lootedAt) >= sessionStartMs) return true;
       return false;
