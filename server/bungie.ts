@@ -410,14 +410,25 @@ export async function fetchLiveDestinyProfile(accessToken: string): Promise<Guar
   const itemSockets = profileRes.itemComponents?.sockets?.data ?? {};
   const reusablePlugs = profileRes.itemComponents?.reusablePlugs?.data ?? {};
 
-  const collectedItems: Array<{ raw: any; location: 'Vault' | 'Equipped' | 'Inventory'; characterId: string }> = [];
+  const BUCKET_POSTMASTER = 215593132;
+  const collectedItems: Array<{
+    raw: any;
+    location: 'Postmaster' | 'Inventory' | 'Vault' | 'Equipped';
+    characterId: string;
+  }> = [];
 
   for (const item of profileRes.profileInventory?.data?.items ?? []) {
     collectedItems.push({ raw: item, location: 'Vault', characterId: defaultCharId });
   }
   for (const [charId, inv] of Object.entries<any>(profileRes.characterInventories?.data ?? {})) {
     for (const item of inv.items ?? []) {
-      collectedItems.push({ raw: item, location: 'Inventory', characterId: charId });
+      const isPostmaster =
+        Number(item.bucketHash) === BUCKET_POSTMASTER || Number(item.location) === 4;
+      collectedItems.push({
+        raw: item,
+        location: isPostmaster ? 'Postmaster' : 'Inventory',
+        characterId: charId,
+      });
     }
   }
   for (const [charId, eq] of Object.entries<any>(profileRes.characterEquipment?.data ?? {})) {
@@ -481,6 +492,7 @@ export async function fetchLiveDestinyProfile(accessToken: string): Promise<Guar
         itemHash: String(raw.itemHash),
         name: def.name,
         icon: def.icon ? `https://www.bungie.net${def.icon}` : undefined,
+        seasonIcon: def.iconWatermark ? `https://www.bungie.net${def.iconWatermark}` : undefined,
         guardianClass,
         slot,
         power,
@@ -595,6 +607,7 @@ export async function fetchLiveDestinyProfile(accessToken: string): Promise<Guar
         itemHash: String(raw.itemHash),
         name: def.name,
         icon: def.icon ? `https://www.bungie.net${def.icon}` : undefined,
+        seasonIcon: def.iconWatermark ? `https://www.bungie.net${def.iconWatermark}` : undefined,
         weaponType: def.itemTypeDisplayName || 'Weapon',
         ammoType: AMMO_MAP[def.ammoType ?? 1] ?? 'Primary',
         damageType: DAMAGE_MAP[def.defaultDamageType ?? 1] ?? 'Kinetic',

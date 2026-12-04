@@ -1,4 +1,16 @@
-import type { CombatMode, EvaluatedWeapon, WeaponItem } from '../types/destiny.ts';
+import type {
+  CombatMode,
+  EvaluatedWeapon,
+  WeaponCleanupOptions,
+  WeaponItem,
+} from '../types/destiny.ts';
+
+export const DEFAULT_WEAPON_CLEANUP_OPTIONS: WeaponCleanupOptions = {
+  groupBy: 'name',
+  minWeaponTier: 1,
+  keepSeparatePvpRoll: true,
+  shardNeedsReview: false,
+};
 
 interface PerkMeta {
   category: 'reload_energy' | 'damage_verb' | 'pvp_duel';
@@ -109,7 +121,6 @@ function analyzeWeaponPerks(weapon: WeaponItem): ComboAnalysis {
     for (const p4 of c4) {
       const m4 = lookupPerk(p4.name);
 
-      // Check PvE synergy
       let pvePts = 0;
       if (m3?.category === 'reload_energy' && m4?.category === 'damage_verb') {
         pvePts = 95;
@@ -123,7 +134,6 @@ function analyzeWeaponPerks(weapon: WeaponItem): ComboAnalysis {
         bestPveLabel = `${p3.name} + ${p4.name}`;
       }
 
-      // Check PvP duelling
       let pvpPts = 0;
       if (m3?.category === 'pvp_duel' && m4?.category === 'pvp_duel') {
         pvpPts = 92;
@@ -190,12 +200,18 @@ function analyzeWeaponPerks(weapon: WeaponItem): ComboAnalysis {
   };
 }
 
-export function evaluateWeaponVault(weapons: WeaponItem[], mode: CombatMode): EvaluatedWeapon[] {
-  // Group duplicates by normalized weapon name
+export function evaluateWeaponVault(
+  weapons: WeaponItem[],
+  mode: CombatMode,
+  options: WeaponCleanupOptions = DEFAULT_WEAPON_CLEANUP_OPTIONS
+): EvaluatedWeapon[] {
   const groups = new Map<string, Array<{ weapon: WeaponItem; analysis: ComboAnalysis }>>();
 
   for (const weapon of weapons) {
-    const key = weapon.name.trim().toLowerCase();
+    const key =
+      options.groupBy === 'archetype_element'
+        ? `${weapon.damageType.toLowerCase()}::${weapon.weaponType.toLowerCase()}`
+        : weapon.name.trim().toLowerCase();
     const list = groups.get(key) ?? [];
     list.push({ weapon, analysis: analyzeWeaponPerks(weapon) });
     groups.set(key, list);
@@ -206,7 +222,6 @@ export function evaluateWeaponVault(weapons: WeaponItem[], mode: CombatMode): Ev
   for (const group of groups.values()) {
     const groupSize = group.length;
 
-    // Identify best PvE copy and best PvP copy in the group
     const sortedByMode = [...group].sort((a, b) => {
       const scoreA = mode === 'PvE' ? a.analysis.pveScore : a.analysis.pvpScore;
       const scoreB = mode === 'PvE' ? b.analysis.pveScore : b.analysis.pvpScore;
@@ -215,84 +230,153 @@ export function evaluateWeaponVault(weapons: WeaponItem[], mode: CombatMode): Ev
     });
 
     const bestPrimary = sortedByMode[0];
-    const bestPvpCopy = [...group]
-      .filter((g) => g.analysis.hasPvpDuelling)
-      .sort((a, b) => b.analysis.pvpScore - a.analysis.pvpScore)[0];
+    const bestPvpCopy = options.keepSeparatePvpRoll
+      ? [...group]
+          .filter((g) => g.analysis.hasPvpDuelling)
+          .sort((a, b) => b.analysis.pvpScore - a.analysis.pvpScore)[0]
+      : undefined;
 
-    const bestPveCopy = [...group]
-      .filter((g) => g.analysis.hasPveSynergy)
-      .sort((a, b) => b.analysis.pveScore - a.analysis.pveScore)[0];
+    const bestPveCopy = options.keepSeparatePvpRoll
+      ? [...group]
+          .filter((g) => g.analysis.hasPveSynergy)
+          .sort((a, b) => b.analysis.pveScore - a.analysis.pveScore)[0]
+      : undefined;
+
+    // Collect items that will be sharded in favor of bestPrimary
+    const dominatedInGroup: Array<{
+      instanceId: string;
+      name: string;
+      weaponTier: number;
+      location: string;
+    }> = [];
+
+    const groupDrafts: Array<{
+      entry: { weapon: WeaponItem; analysis: ComboAnalysis };
+      evaluated: EvaluatedWeapon;
+    }> = [];
 
     for (const entry of group) {
       const { weapon, analysis } = entry;
       const activeScore = mode === 'PvE' ? analysis.pveScore : analysis.pvpScore;
+      const belowMinTier = !weapon.crafted && weapon.weaponTier < options.minWeaponTier;
 
       // Single copy (not a duplicate)
       if (groupSize === 1) {
+        if (belowMinTier && !analysis.hasPveSynergy && !analysis.hasPvpDuelling) {
+          groupDrafts.push({
+            entry,
+            evaluated: {
+              ...weapon,
+              verdict: 'Duplicate — Safe to Shard',
+              verdictCategory: 'shard',
+              duplicateGroupSize: 1,
+              roleTags: analysis.roleTags.length > 0 ? analysis.roleTags : ['Below Tier Threshold'],
+              coachHeadline: `Tier ${weapon.weaponTier} off-meta roll is below your Tier ${options.minWeaponTier} minimum threshold.`,
+              coachDetails: analysis.perkNotes,
+              cleanupReasons: [`Tier ${weapon.weaponTier} is below minimum Tier ${options.minWeaponTier} threshold`],
+              score: activeScore,
+            },
+          });
+          continue;
+        }
+
         if (analysis.hasMultiPerkCompression) {
-          results.push({
-            ...weapon,
-            verdict: 'Keep (Multi-Perk Compression)',
-            verdictCategory: 'keep',
-            duplicateGroupSize: 1,
-            bestComboLabel: mode === 'PvP' && analysis.bestPvpLabel ? analysis.bestPvpLabel : analysis.bestPveLabel ?? analysis.bestPvpLabel,
-            roleTags: analysis.roleTags,
-            coachHeadline: `Tier ${weapon.weaponTier} multi-perk drop compresses multiple rolls into one vault slot.`,
-            coachDetails: [
-              `Highlight combo: ${analysis.bestPveLabel || analysis.bestPvpLabel}.`,
-              ...analysis.perkNotes,
-            ],
-            score: activeScore,
+          groupDrafts.push({
+            entry,
+            evaluated: {
+              ...weapon,
+              verdict: 'Keep (Multi-Perk Compression)',
+              verdictCategory: 'keep',
+              duplicateGroupSize: 1,
+              bestComboLabel:
+                mode === 'PvP' && analysis.bestPvpLabel
+                  ? analysis.bestPvpLabel
+                  : analysis.bestPveLabel ?? analysis.bestPvpLabel,
+              roleTags: analysis.roleTags,
+              coachHeadline: `Tier ${weapon.weaponTier} multi-perk drop compresses multiple rolls into one vault slot.`,
+              coachDetails: [
+                `Highlight combo: ${analysis.bestPveLabel || analysis.bestPvpLabel}.`,
+                ...analysis.perkNotes,
+              ],
+              score: activeScore,
+            },
           });
         } else if (mode === 'PvE' && analysis.hasPveSynergy) {
-          results.push({
-            ...weapon,
-            verdict: 'Keep (God Roll / Synergy)',
-            verdictCategory: 'keep',
-            duplicateGroupSize: 1,
-            bestComboLabel: analysis.bestPveLabel,
-            roleTags: analysis.roleTags,
-            coachHeadline: `Strong PvE synergy (${analysis.bestPveLabel}) — reliable workhorse roll.`,
-            coachDetails: analysis.perkNotes,
-            score: activeScore,
+          groupDrafts.push({
+            entry,
+            evaluated: {
+              ...weapon,
+              verdict: 'Keep (God Roll / Synergy)',
+              verdictCategory: 'keep',
+              duplicateGroupSize: 1,
+              bestComboLabel: analysis.bestPveLabel,
+              roleTags: analysis.roleTags,
+              coachHeadline: `Strong PvE synergy (${analysis.bestPveLabel}) — reliable workhorse roll.`,
+              coachDetails: analysis.perkNotes,
+              score: activeScore,
+            },
           });
         } else if (analysis.hasPvpDuelling && (mode === 'PvP' || !analysis.hasPveSynergy)) {
-          results.push({
-            ...weapon,
-            verdict: 'PvP Roll',
-            verdictCategory: 'keep',
-            duplicateGroupSize: 1,
-            bestComboLabel: analysis.bestPvpLabel,
-            roleTags: analysis.roleTags,
-            coachHeadline: `Crucible duelling roll (${analysis.bestPvpLabel}) — built for consistency & range.`,
-            coachDetails: analysis.perkNotes,
-            score: activeScore,
+          groupDrafts.push({
+            entry,
+            evaluated: {
+              ...weapon,
+              verdict: 'PvP Roll',
+              verdictCategory: 'keep',
+              duplicateGroupSize: 1,
+              bestComboLabel: analysis.bestPvpLabel,
+              roleTags: analysis.roleTags,
+              coachHeadline: `Crucible duelling roll (${analysis.bestPvpLabel}) — built for consistency & range.`,
+              coachDetails: analysis.perkNotes,
+              score: activeScore,
+            },
           });
         } else if (analysis.hasPveSynergy) {
-          results.push({
-            ...weapon,
-            verdict: 'Keep (God Roll / Synergy)',
-            verdictCategory: 'keep',
-            duplicateGroupSize: 1,
-            bestComboLabel: analysis.bestPveLabel,
-            roleTags: analysis.roleTags,
-            coachHeadline: `Strong PvE synergy (${analysis.bestPveLabel}) — worth keeping even if you focus PvP.`,
-            coachDetails: analysis.perkNotes,
-            score: activeScore,
+          groupDrafts.push({
+            entry,
+            evaluated: {
+              ...weapon,
+              verdict: 'Keep (God Roll / Synergy)',
+              verdictCategory: 'keep',
+              duplicateGroupSize: 1,
+              bestComboLabel: analysis.bestPveLabel,
+              roleTags: analysis.roleTags,
+              coachHeadline: `Strong PvE synergy (${analysis.bestPveLabel}) — worth keeping even if you focus PvP.`,
+              coachDetails: analysis.perkNotes,
+              score: activeScore,
+            },
+          });
+        } else if (options.shardNeedsReview) {
+          groupDrafts.push({
+            entry,
+            evaluated: {
+              ...weapon,
+              verdict: 'Duplicate — Safe to Shard',
+              verdictCategory: 'shard',
+              duplicateGroupSize: 1,
+              roleTags: analysis.roleTags.length > 0 ? analysis.roleTags : ['Off-Meta / Niche'],
+              coachHeadline: 'Off-meta singleton flagged for cleanup (no Reload + Damage/Verb or PvP duelling synergy).',
+              coachDetails: analysis.perkNotes,
+              cleanupReasons: ['No meta perk synergy ("Flag Off-Meta Singletons" enabled)'],
+              score: activeScore,
+            },
           });
         } else {
-          results.push({
-            ...weapon,
-            verdict: 'Needs Review',
-            verdictCategory: 'review',
-            duplicateGroupSize: 1,
-            roleTags: analysis.roleTags.length > 0 ? analysis.roleTags : ['Off-Meta / Niche'],
-            coachHeadline: 'Only copy in your vault, but lacks a classic Reload + Damage/Verb or PvP duelling pair.',
-            coachDetails: [
-              'Keep temporarily if you need this elemental damage type, or replace once a Synergy roll drops.',
-              ...analysis.perkNotes,
-            ],
-            score: activeScore,
+          groupDrafts.push({
+            entry,
+            evaluated: {
+              ...weapon,
+              verdict: 'Needs Review',
+              verdictCategory: 'review',
+              duplicateGroupSize: 1,
+              roleTags: analysis.roleTags.length > 0 ? analysis.roleTags : ['Off-Meta / Niche'],
+              coachHeadline: 'Only copy in your vault, but lacks a classic Reload + Damage/Verb or PvP duelling pair.',
+              coachDetails: [
+                'Keep temporarily if you need this elemental damage type, or replace once a Synergy roll drops.',
+                ...analysis.perkNotes,
+              ],
+              score: activeScore,
+            },
           });
         }
         continue;
@@ -313,110 +397,178 @@ export function evaluateWeaponVault(weapons: WeaponItem[], mode: CombatMode): Ev
 
       if (isBestPrimary) {
         if (analysis.hasMultiPerkCompression) {
-          results.push({
-            ...weapon,
-            verdict: 'Keep (Multi-Perk Compression)',
-            verdictCategory: 'keep',
-            duplicateGroupSize: groupSize,
-            bestComboLabel: analysis.bestPveLabel ?? analysis.bestPvpLabel,
-            roleTags: analysis.roleTags,
-            coachHeadline: `Best of ${groupSize} copies — Tier ${weapon.weaponTier} multi-perk roll replaces your extra duplicates.`,
-            coachDetails: [
-              `Top combo: ${analysis.bestPveLabel ?? analysis.bestPvpLabel}.`,
-              ...analysis.perkNotes,
-            ],
-            score: activeScore,
+          groupDrafts.push({
+            entry,
+            evaluated: {
+              ...weapon,
+              verdict: 'Keep (Multi-Perk Compression)',
+              verdictCategory: 'keep',
+              duplicateGroupSize: groupSize,
+              bestComboLabel: analysis.bestPveLabel ?? analysis.bestPvpLabel,
+              roleTags: analysis.roleTags,
+              coachHeadline: `Best of ${groupSize} ${options.groupBy === 'archetype_element' ? `${weapon.damageType} ${weapon.weaponType}s` : 'copies'} — Tier ${weapon.weaponTier} multi-perk roll replaces your extra duplicates.`,
+              coachDetails: [
+                `Top combo: ${analysis.bestPveLabel ?? analysis.bestPvpLabel}.`,
+                ...analysis.perkNotes,
+              ],
+              score: activeScore,
+            },
           });
         } else if (mode === 'PvP' && analysis.hasPvpDuelling) {
-          results.push({
+          groupDrafts.push({
+            entry,
+            evaluated: {
+              ...weapon,
+              verdict: 'PvP Roll',
+              verdictCategory: 'keep',
+              duplicateGroupSize: groupSize,
+              bestComboLabel: analysis.bestPvpLabel,
+              roleTags: analysis.roleTags,
+              coachHeadline: `Best PvP copy out of ${groupSize} (${analysis.bestPvpLabel}).`,
+              coachDetails: analysis.perkNotes,
+              score: activeScore,
+            },
+          });
+        } else if (analysis.hasPveSynergy) {
+          groupDrafts.push({
+            entry,
+            evaluated: {
+              ...weapon,
+              verdict: 'Keep (God Roll / Synergy)',
+              verdictCategory: 'keep',
+              duplicateGroupSize: groupSize,
+              bestComboLabel: analysis.bestPveLabel,
+              roleTags: analysis.roleTags,
+              coachHeadline: `Best PvE roll out of ${groupSize} (${analysis.bestPveLabel}).`,
+              coachDetails: analysis.perkNotes,
+              score: activeScore,
+            },
+          });
+        } else if (analysis.hasPvpDuelling) {
+          groupDrafts.push({
+            entry,
+            evaluated: {
+              ...weapon,
+              verdict: 'PvP Roll',
+              verdictCategory: 'keep',
+              duplicateGroupSize: groupSize,
+              bestComboLabel: analysis.bestPvpLabel,
+              roleTags: analysis.roleTags,
+              coachHeadline: `Best Crucible roll out of ${groupSize} (${analysis.bestPvpLabel}).`,
+              coachDetails: analysis.perkNotes,
+              score: activeScore,
+            },
+          });
+        } else if (options.shardNeedsReview) {
+          groupDrafts.push({
+            entry,
+            evaluated: {
+              ...weapon,
+              verdict: 'Duplicate — Safe to Shard',
+              verdictCategory: 'shard',
+              duplicateGroupSize: groupSize,
+              roleTags: ['Off-Meta Best Copy'],
+              coachHeadline: 'Highest-scoring copy in group, but flagged because it lacks meta perk synergy.',
+              coachDetails: analysis.perkNotes,
+              cleanupReasons: ['No meta perk synergy ("Flag Off-Meta Singletons" enabled)'],
+              score: activeScore,
+            },
+          });
+        } else {
+          groupDrafts.push({
+            entry,
+            evaluated: {
+              ...weapon,
+              verdict: 'Needs Review',
+              verdictCategory: 'review',
+              duplicateGroupSize: groupSize,
+              roleTags: ['Best Available Copy'],
+              coachHeadline: `Highest-scoring copy of ${groupSize}, though none have top-tier perk synergy yet.`,
+              coachDetails: analysis.perkNotes,
+              score: activeScore,
+            },
+          });
+        }
+      } else if (isSeparatePvpKeeper && !belowMinTier) {
+        groupDrafts.push({
+          entry,
+          evaluated: {
             ...weapon,
             verdict: 'PvP Roll',
             verdictCategory: 'keep',
             duplicateGroupSize: groupSize,
             bestComboLabel: analysis.bestPvpLabel,
             roleTags: analysis.roleTags,
-            coachHeadline: `Best PvP copy out of ${groupSize} (${analysis.bestPvpLabel}).`,
+            coachHeadline: `Dedicated Crucible roll (${analysis.bestPvpLabel}) — keep alongside your PvE copy.`,
             coachDetails: analysis.perkNotes,
             score: activeScore,
-          });
-        } else if (analysis.hasPveSynergy) {
-          results.push({
+          },
+        });
+      } else if (isSeparatePveKeeper && !belowMinTier) {
+        groupDrafts.push({
+          entry,
+          evaluated: {
             ...weapon,
             verdict: 'Keep (God Roll / Synergy)',
             verdictCategory: 'keep',
             duplicateGroupSize: groupSize,
             bestComboLabel: analysis.bestPveLabel,
             roleTags: analysis.roleTags,
-            coachHeadline: `Best PvE roll out of ${groupSize} copies (${analysis.bestPveLabel}).`,
+            coachHeadline: `Dedicated PvE synergy roll (${analysis.bestPveLabel}) — keep alongside your PvP copy.`,
             coachDetails: analysis.perkNotes,
             score: activeScore,
-          });
-        } else if (analysis.hasPvpDuelling) {
-          results.push({
-            ...weapon,
-            verdict: 'PvP Roll',
-            verdictCategory: 'keep',
-            duplicateGroupSize: groupSize,
-            bestComboLabel: analysis.bestPvpLabel,
-            roleTags: analysis.roleTags,
-            coachHeadline: `Best Crucible roll out of ${groupSize} copies (${analysis.bestPvpLabel}).`,
-            coachDetails: analysis.perkNotes,
-            score: activeScore,
-          });
-        } else {
-          results.push({
-            ...weapon,
-            verdict: 'Needs Review',
-            verdictCategory: 'review',
-            duplicateGroupSize: groupSize,
-            roleTags: ['Best Available Copy'],
-            coachHeadline: `Highest-scoring copy of ${groupSize}, though none have top-tier perk synergy yet.`,
-            coachDetails: analysis.perkNotes,
-            score: activeScore,
-          });
-        }
-      } else if (isSeparatePvpKeeper) {
-        results.push({
-          ...weapon,
-          verdict: 'PvP Roll',
-          verdictCategory: 'keep',
-          duplicateGroupSize: groupSize,
-          bestComboLabel: analysis.bestPvpLabel,
-          roleTags: analysis.roleTags,
-          coachHeadline: `Dedicated Crucible roll (${analysis.bestPvpLabel}) — keep alongside your PvE copy.`,
-          coachDetails: analysis.perkNotes,
-          score: activeScore,
-        });
-      } else if (isSeparatePveKeeper) {
-        results.push({
-          ...weapon,
-          verdict: 'Keep (God Roll / Synergy)',
-          verdictCategory: 'keep',
-          duplicateGroupSize: groupSize,
-          bestComboLabel: analysis.bestPveLabel,
-          roleTags: analysis.roleTags,
-          coachHeadline: `Dedicated PvE synergy roll (${analysis.bestPveLabel}) — keep alongside your PvP copy.`,
-          coachDetails: analysis.perkNotes,
-          score: activeScore,
+          },
         });
       } else {
         const betterCombo =
           bestPrimary.analysis.bestPveLabel ?? bestPrimary.analysis.bestPvpLabel ?? 'stronger perks';
-        results.push({
-          ...weapon,
-          verdict: 'Duplicate — Safe to Shard',
-          verdictCategory: 'shard',
-          duplicateGroupSize: groupSize,
-          betterCopyId: bestPrimary.weapon.instanceId,
-          betterCopyName: bestPrimary.weapon.name,
-          roleTags: analysis.roleTags.length > 0 ? analysis.roleTags : ['Redundant Duplicate'],
-          coachHeadline: `Outclassed by your Tier ${bestPrimary.weapon.weaponTier} ${bestPrimary.weapon.name} (${betterCombo}).`,
-          coachDetails: [
-            `You have ${groupSize} copies of ${weapon.name}; this roll has weaker perk synergy or lower tier compression than your keeper.`,
-            ...analysis.perkNotes,
-          ],
-          score: activeScore,
+        dominatedInGroup.push({
+          instanceId: weapon.instanceId,
+          name: weapon.name,
+          weaponTier: weapon.weaponTier,
+          location: weapon.location,
         });
+
+        const reasons = [
+          options.groupBy === 'archetype_element'
+            ? `Outclassed in ${weapon.damageType} ${weapon.weaponType} pool by Tier ${bestPrimary.weapon.weaponTier} ${bestPrimary.weapon.name} (${betterCombo})`
+            : `Outclassed by Tier ${bestPrimary.weapon.weaponTier} ${bestPrimary.weapon.name} (${bestPrimary.weapon.location})`,
+        ];
+        if (belowMinTier) {
+          reasons.push(`Tier ${weapon.weaponTier} is below minimum Tier ${options.minWeaponTier} threshold`);
+        }
+
+        groupDrafts.push({
+          entry,
+          evaluated: {
+            ...weapon,
+            verdict: 'Duplicate — Safe to Shard',
+            verdictCategory: 'shard',
+            duplicateGroupSize: groupSize,
+            betterCopyId: bestPrimary.weapon.instanceId,
+            betterCopyName: bestPrimary.weapon.name,
+            betterCopyLocation: bestPrimary.weapon.location,
+            roleTags: analysis.roleTags.length > 0 ? analysis.roleTags : ['Redundant Duplicate'],
+            coachHeadline: `Outclassed by your Tier ${bestPrimary.weapon.weaponTier} ${bestPrimary.weapon.name} (${betterCombo}).`,
+            coachDetails: [
+              `Compared against ${groupSize} ${options.groupBy === 'archetype_element' ? `${weapon.damageType} ${weapon.weaponType}` : weapon.name} copies; weaker perk synergy or lower tier compression than your keeper.`,
+              ...analysis.perkNotes,
+            ],
+            cleanupReasons: reasons,
+            score: activeScore,
+          },
+        });
+      }
+    }
+
+    for (const draft of groupDrafts) {
+      if (draft.entry.weapon.instanceId === bestPrimary.weapon.instanceId && dominatedInGroup.length > 0) {
+        results.push({
+          ...draft.evaluated,
+          replacesItems: dominatedInGroup,
+        });
+      } else {
+        results.push(draft.evaluated);
       }
     }
   }

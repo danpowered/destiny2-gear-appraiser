@@ -26,7 +26,7 @@ export function ReferenceSections() {
         <div className="mb-5">
           <h2 className="text-xl font-semibold text-white">Armor 3.0 Set Bonuses</h2>
           <p className="mt-1 text-sm text-slate-400">
-            Equipping 2 or 4 pieces from the same Armor 3.0 set unlocks passive combat perks. Vanguard Vault Coach protects your sole high-tier piece in each slot so you never accidentally break a set bonus.
+            Equipping 2 or 4 pieces from the same Armor 3.0 set unlocks passive combat perks. Destiny 2 Gear Appraiser protects your sole high-tier piece in each slot so you never accidentally break a set bonus.
           </p>
         </div>
 

@@ -7,6 +7,7 @@ export interface CompactItemDef {
   name: string;
   description: string;
   icon?: string;
+  iconWatermark?: string;
   itemType: number;
   itemSubType: number;
   itemTypeDisplayName: string;
@@ -49,6 +50,7 @@ export interface CompactItemSetDef {
 }
 
 export interface ManifestBundle {
+  schemaVersion?: number;
   version: string;
   fetchedAt: string;
   items: Record<string, CompactItemDef>;
@@ -57,6 +59,7 @@ export interface ManifestBundle {
   itemSets: Record<string, CompactItemSetDef>;
 }
 
+const MANIFEST_SCHEMA_VERSION = 2;
 const CACHE_DIR = '/tmp/vanguard-vault-manifest';
 const CACHE_FILE = path.join(CACHE_DIR, 'manifest-bundle.json');
 const BUNGIE_BASE = 'https://www.bungie.net';
@@ -123,6 +126,10 @@ async function streamCompactInventoryItems(url: string): Promise<Record<string, 
         name: def.displayProperties?.name ?? 'Unknown Item',
         description: def.displayProperties?.description ?? '',
         icon: def.displayProperties?.icon,
+        iconWatermark:
+          def.iconWatermark ||
+          def.quality?.displayVersionWatermarkIcons?.[0] ||
+          def.iconWatermarkShelved,
         itemType,
         itemSubType: Number(def.itemSubType ?? 0),
         itemTypeDisplayName: def.itemTypeDisplayName ?? '',
@@ -284,7 +291,12 @@ export async function getManifestBundle(forceRefresh = false): Promise<ManifestB
     try {
       const raw = await fs.readFile(CACHE_FILE, 'utf8');
       const parsed = JSON.parse(raw) as ManifestBundle;
-      if (parsed && parsed.version && parsed.items) {
+      if (
+        parsed &&
+        parsed.schemaVersion === MANIFEST_SCHEMA_VERSION &&
+        parsed.version &&
+        parsed.items
+      ) {
         memoryCache = parsed;
         addLog('info', 'Manifest', `Loaded Manifest ${parsed.version} from /tmp disk cache`, {
           detail: `${Object.keys(parsed.items).length} items`,
@@ -392,6 +404,7 @@ export async function getManifestBundle(forceRefresh = false): Promise<ManifestB
     }
 
     const bundle: ManifestBundle = {
+      schemaVersion: MANIFEST_SCHEMA_VERSION,
       version,
       fetchedAt: new Date().toISOString(),
       items,

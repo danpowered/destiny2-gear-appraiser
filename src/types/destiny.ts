@@ -38,6 +38,7 @@ export interface ArmorItem {
   itemHash: string;
   name: string;
   icon?: string;
+  seasonIcon?: string;
   guardianClass: GuardianClass;
   slot: ArmorSlot;
   power: number;
@@ -51,7 +52,7 @@ export interface ArmorItem {
   archetype: ArmorArchetype;
   locked: boolean;
   masterworked: boolean;
-  location: 'Vault' | 'Equipped' | 'Inventory';
+  location: 'Postmaster' | 'Inventory' | 'Vault' | 'Equipped';
   characterId: string;
   membershipType?: number;
 }
@@ -69,6 +70,7 @@ export interface WeaponItem {
   itemHash: string;
   name: string;
   icon?: string;
+  seasonIcon?: string;
   weaponType: string;
   ammoType: 'Primary' | 'Special' | 'Heavy';
   damageType: 'Kinetic' | 'Stasis' | 'Strand' | 'Solar' | 'Arc' | 'Void';
@@ -82,7 +84,7 @@ export interface WeaponItem {
   column4Perks: WeaponPerk[];
   originTrait?: string;
   locked: boolean;
-  location: 'Vault' | 'Equipped' | 'Inventory';
+  location: 'Postmaster' | 'Inventory' | 'Vault' | 'Equipped';
   characterId: string;
   membershipType?: number;
 }
@@ -92,9 +94,29 @@ export type ArmorVerdict =
   | 'Keep — Set Bonus Piece'
   | 'Low Tier — Replace Later'
   | 'Safe to Shard (Dominated)'
+  | 'Almost Same — Safe to Shard'
+  | 'Below Threshold — Safe to Shard'
+  | 'Off-Archetype — Safe to Shard'
   | 'Legacy 2.0 — Safe to Shard';
 
 export type ArmorVerdictCategory = 'keep' | 'shard' | 'legacy';
+
+export interface ArmorCleanupOptions {
+  statTolerance: number;
+  minBaseTotal: number;
+  minArmorTier: 1 | 2 | 3 | 4 | 5;
+  targetArchetypes: ArmorArchetype[];
+  shardNonTargetArchetypes: boolean;
+  compareAcrossSets: boolean;
+  protectSoleSetPiece: boolean;
+}
+
+export interface WeaponCleanupOptions {
+  groupBy: 'name' | 'archetype_element';
+  minWeaponTier: 1 | 2 | 3 | 4 | 5;
+  keepSeparatePvpRoll: boolean;
+  shardNeedsReview: boolean;
+}
 
 export interface EvaluatedArmor extends ArmorItem {
   verdict: ArmorVerdict;
@@ -104,11 +126,20 @@ export interface EvaluatedArmor extends ArmorItem {
     name: string;
     armorTier: number;
     diffSummary: string;
+    isNearDuplicate?: boolean;
   };
+  replacesItems?: Array<{
+    instanceId: string;
+    name: string;
+    armorTier: number;
+    total: number;
+    location: string;
+  }>;
   pveHealthWarning?: string;
   coachHeadline: string;
   coachDetails: string[];
   thresholdInsights: string[];
+  cleanupReasons?: string[];
   score: number;
 }
 
@@ -127,10 +158,18 @@ export interface EvaluatedWeapon extends WeaponItem {
   duplicateGroupSize: number;
   betterCopyId?: string;
   betterCopyName?: string;
+  betterCopyLocation?: string;
+  replacesItems?: Array<{
+    instanceId: string;
+    name: string;
+    weaponTier: number;
+    location: string;
+  }>;
   bestComboLabel?: string;
   roleTags: string[];
   coachHeadline: string;
   coachDetails: string[];
+  cleanupReasons?: string[];
   score: number;
 }
 

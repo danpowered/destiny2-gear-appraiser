@@ -1,0 +1,723 @@
+import { useMemo, useState } from 'react';
+import {
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  GraduationCap,
+  RotateCcw,
+  Search,
+  ShieldCheck,
+  SlidersHorizontal,
+  Swords,
+  Unlock,
+} from 'lucide-react';
+import {
+  ARCHETYPE_INFO,
+  DEFAULT_ARMOR_CLEANUP_OPTIONS,
+} from '../engine/armorEvaluator.ts';
+import { DEFAULT_WEAPON_CLEANUP_OPTIONS } from '../engine/weaponEvaluator.ts';
+import type {
+  ArmorArchetype,
+  ArmorCleanupOptions,
+  CombatMode,
+  EvaluatedArmor,
+  EvaluatedWeapon,
+  GuardianClass,
+  WeaponCleanupOptions,
+} from '../types/destiny.ts';
+import { GearDecisionBoard } from './GearDecisionBoard.tsx';
+
+const TARGETABLE_ARCHETYPES: ArmorArchetype[] = [
+  'Gunner',
+  'Grenadier',
+  'Paragon',
+  'Specialist',
+  'Brawler',
+  'Bulwark',
+];
+
+interface InventoryCleanupViewProps {
+  evaluatedArmor: EvaluatedArmor[];
+  evaluatedWeapons: EvaluatedWeapon[];
+  combatMode: CombatMode;
+  onCombatModeChange: (mode: CombatMode) => void;
+  coachMode: boolean;
+  onCoachModeChange: (next: boolean) => void;
+  armorOptions: ArmorCleanupOptions;
+  onArmorOptionsChange: (next: ArmorCleanupOptions) => void;
+  weaponOptions: WeaponCleanupOptions;
+  onWeaponOptionsChange: (next: WeaponCleanupOptions) => void;
+  loadingProfile: boolean;
+  busyLockIds: Set<string>;
+  onToggleLock: (instanceId: string, nextLocked: boolean) => void;
+  membershipType: number;
+  defaultCharacterId: string;
+  onBulkUnlockItems: (
+    queue: Array<{
+      kind: 'armor' | 'weapon';
+      instanceId: string;
+      characterId: string;
+      membershipType: number;
+      name: string;
+    }>
+  ) => Promise<void>;
+  bulkProgress: { done: number; total: number } | null;
+}
+
+export function InventoryCleanupView({
+  evaluatedArmor,
+  evaluatedWeapons,
+  combatMode,
+  onCombatModeChange,
+  coachMode,
+  onCoachModeChange,
+  armorOptions,
+  onArmorOptionsChange,
+  weaponOptions,
+  onWeaponOptionsChange,
+  loadingProfile,
+  busyLockIds,
+  onToggleLock,
+  membershipType,
+  defaultCharacterId,
+  onBulkUnlockItems,
+  bulkProgress,
+}: InventoryCleanupViewProps) {
+  const [classFilter, setClassFilter] = useState<'All' | GuardianClass>('All');
+  const [setFilter, setSetFilter] = useState<string>('All');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [showThresholds, setShowThresholds] = useState(true);
+  const [showBulkConfirm, setShowBulkConfirm] = useState(false);
+  const [copiedDimQuery, setCopiedDimQuery] = useState(false);
+
+  const availableSets = useMemo(() => {
+    const sets = new Set<string>();
+    for (const item of evaluatedArmor) {
+      sets.add(item.setName);
+    }
+    return ['All', ...Array.from(sets).sort((a, b) => a.localeCompare(b))];
+  }, [evaluatedArmor]);
+
+  const filteredArmor = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return evaluatedArmor
+      .filter((item) => {
+        if (classFilter !== 'All' && item.guardianClass !== classFilter) return false;
+        if (setFilter !== 'All' && item.setName !== setFilter) return false;
+        if (
+          armorOptions.targetArchetypes.length > 0 &&
+          !armorOptions.shardNonTargetArchetypes &&
+          !armorOptions.targetArchetypes.includes(item.archetype)
+        ) {
+          return false;
+        }
+        if (q) {
+          const hay = `${item.name} ${item.setName} ${item.archetype} ${item.slot} ${item.guardianClass} ${item.verdict} ${(item.cleanupReasons ?? []).join(' ')}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => b.score - a.score);
+  }, [
+    evaluatedArmor,
+    classFilter,
+    setFilter,
+    armorOptions.targetArchetypes,
+    armorOptions.shardNonTargetArchetypes,
+    searchQuery,
+  ]);
+
+  const filteredWeapons = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return evaluatedWeapons
+      .filter((item) => {
+        if (q) {
+          const perks = [...item.column3Perks, ...item.column4Perks].map((p) => p.name).join(' ');
+          const hay = `${item.name} ${item.weaponType} ${item.damageType} ${perks} ${item.verdict} ${(item.cleanupReasons ?? []).join(' ')}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => b.score - a.score);
+  }, [evaluatedWeapons, searchQuery]);
+
+  const lockedTrashItems = useMemo(() => {
+    return [
+      ...evaluatedArmor
+        .filter((a) => a.verdictCategory !== 'keep' && a.locked)
+        .map((a) => ({
+          kind: 'armor' as const,
+          instanceId: a.instanceId,
+          characterId: a.characterId || defaultCharacterId,
+          membershipType: a.membershipType ?? membershipType,
+          name: a.name,
+        })),
+      ...evaluatedWeapons
+        .filter((w) => w.verdictCategory === 'shard' && w.locked)
+        .map((w) => ({
+          kind: 'weapon' as const,
+          instanceId: w.instanceId,
+          characterId: w.characterId || defaultCharacterId,
+          membershipType: w.membershipType ?? membershipType,
+          name: w.name,
+        })),
+    ];
+  }, [evaluatedArmor, evaluatedWeapons, membershipType, defaultCharacterId]);
+
+  const toggleArchetype = (arch: ArmorArchetype) => {
+    const exists = armorOptions.targetArchetypes.includes(arch);
+    const next = exists
+      ? armorOptions.targetArchetypes.filter((a) => a !== arch)
+      : [...armorOptions.targetArchetypes, arch];
+    onArmorOptionsChange({ ...armorOptions, targetArchetypes: next });
+  };
+
+  const applyPreset = (preset: 'conservative' | 'balanced' | 'aggressive') => {
+    if (preset === 'conservative') {
+      onArmorOptionsChange({
+        statTolerance: 0,
+        minBaseTotal: 54,
+        minArmorTier: 3,
+        targetArchetypes: [],
+        shardNonTargetArchetypes: false,
+        compareAcrossSets: false,
+        protectSoleSetPiece: true,
+      });
+      onWeaponOptionsChange({
+        groupBy: 'name',
+        minWeaponTier: 1,
+        keepSeparatePvpRoll: true,
+        shardNeedsReview: false,
+      });
+    } else if (preset === 'balanced') {
+      onArmorOptionsChange(DEFAULT_ARMOR_CLEANUP_OPTIONS);
+      onWeaponOptionsChange(DEFAULT_WEAPON_CLEANUP_OPTIONS);
+    } else {
+      onArmorOptionsChange({
+        statTolerance: 5,
+        minBaseTotal: 66,
+        minArmorTier: 4,
+        targetArchetypes: armorOptions.targetArchetypes,
+        shardNonTargetArchetypes: armorOptions.targetArchetypes.length > 0,
+        compareAcrossSets: true,
+        protectSoleSetPiece: false,
+      });
+      onWeaponOptionsChange({
+        groupBy: 'archetype_element',
+        minWeaponTier: 3,
+        keepSeparatePvpRoll: false,
+        shardNeedsReview: true,
+      });
+    }
+  };
+
+  const copyDimFilter = async () => {
+    try {
+      await navigator.clipboard.writeText('is:unlocked');
+      setCopiedDimQuery(true);
+      setTimeout(() => setCopiedDimQuery(false), 2000);
+    } catch {
+      // Clipboard blocked
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Primary Cleanup Toolbar */}
+      <div className="bg-[#131722] border border-white/10 rounded-lg p-3.5 space-y-3">
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            {/* PvE vs PvP */}
+            <div className="inline-flex items-center p-1 bg-[#0B0E14] border border-white/10 rounded-md">
+              <button
+                type="button"
+                onClick={() => onCombatModeChange('PvE')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  combatMode === 'PvE'
+                    ? 'bg-sky-500/20 text-sky-300'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>PvE</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onCombatModeChange('PvP')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  combatMode === 'PvP'
+                    ? 'bg-rose-500/20 text-rose-300'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <Swords className="w-3.5 h-3.5" />
+                <span>PvP</span>
+              </button>
+            </div>
+
+            {/* Coach Mode */}
+            <button
+              type="button"
+              onClick={() => onCoachModeChange(!coachMode)}
+              aria-pressed={coachMode}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                coachMode
+                  ? 'bg-sky-500/15 border-sky-400/50 text-sky-200'
+                  : 'bg-[#0B0E14] border-white/10 text-slate-400 hover:text-white'
+              }`}
+            >
+              <GraduationCap className="w-3.5 h-3.5" />
+              <span>Coach: {coachMode ? 'On' : 'Off'}</span>
+            </button>
+
+            {/* Thresholds drawer toggle */}
+            <button
+              type="button"
+              onClick={() => setShowThresholds((v) => !v)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md bg-[#0B0E14] border border-white/10 text-slate-200 hover:border-white/25 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5 text-sky-400" />
+              <span>Thresholds</span>
+              {showThresholds ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+            </button>
+
+            {/* Class Filter (Armor) */}
+            <div className="inline-flex items-center p-0.5 bg-[#0B0E14] border border-white/10 rounded-md">
+              {(['All', 'Titan', 'Hunter', 'Warlock'] as const).map((cls) => (
+                <button
+                  key={cls}
+                  type="button"
+                  onClick={() => setClassFilter(cls)}
+                  className={`px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    classFilter === cls
+                      ? 'bg-[#222B3E] text-white'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {cls}
+                </button>
+              ))}
+            </div>
+
+            {/* Armor Set Filter */}
+            <select
+              aria-label="Filter by Armor Set"
+              value={setFilter}
+              onChange={(e) => setSetFilter(e.target.value)}
+              className="bg-[#0B0E14] border border-white/10 rounded-md px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-sky-400"
+            >
+              {availableSets.map((s) => (
+                <option key={s} value={s}>
+                  {s === 'All' ? 'All Armor Sets' : `${s} Set`}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Search & Bulk Unlock */}
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div className="relative w-full sm:w-56">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search gear, perk, set..."
+                className="w-full bg-[#0B0E14] border border-white/10 rounded-md pl-8 pr-3 py-1.5 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-sky-400"
+              />
+            </div>
+
+            <button
+              type="button"
+              disabled={lockedTrashItems.length === 0 || Boolean(bulkProgress)}
+              onClick={() => setShowBulkConfirm((v) => !v)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-md bg-rose-500/15 border border-rose-500/40 text-rose-200 hover:bg-rose-500/25 transition-colors whitespace-nowrap shrink-0 disabled:opacity-40 cursor-pointer"
+            >
+              <Unlock className="w-3.5 h-3.5" />
+              <span>Unlock Trash ({lockedTrashItems.length})</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Collapsible Side-by-Side Thresholds Panel (Weapons Left | Armor Right) */}
+      {showThresholds && (
+        <section className="bg-[#131722] border border-white/10 rounded-lg p-4 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-2.5 border-b border-white/[0.07]">
+            <span className="text-xs font-semibold text-slate-200">
+              Comparison Thresholds &amp; Archetype Targeting
+            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] text-slate-400 mr-1">Presets:</span>
+              <button
+                type="button"
+                onClick={() => applyPreset('conservative')}
+                className="px-2.5 py-1 text-[11px] font-medium bg-[#0B0E14] border border-white/10 rounded text-slate-300 hover:text-white cursor-pointer"
+              >
+                Conservative
+              </button>
+              <button
+                type="button"
+                onClick={() => applyPreset('balanced')}
+                className="px-2.5 py-1 text-[11px] font-medium bg-[#0B0E14] border border-white/10 rounded text-slate-300 hover:text-white cursor-pointer"
+              >
+                Balanced
+              </button>
+              <button
+                type="button"
+                onClick={() => applyPreset('aggressive')}
+                className="px-2.5 py-1 text-[11px] font-medium bg-rose-500/10 border border-rose-500/30 rounded text-rose-200 hover:bg-rose-500/20 cursor-pointer"
+              >
+                Aggressive Purge
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+            {/* Weapon Thinning Controls (Left) */}
+            <div className="bg-[#0B0E14] border border-white/[0.08] rounded-lg p-3.5 space-y-3">
+              <div className="text-xs font-semibold text-sky-300">Weapon Thinning Rules</div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <div className="text-[11px] text-slate-400">Duplicate Grouping</div>
+                  <div className="grid grid-cols-2 gap-1">
+                    <button
+                      type="button"
+                      onClick={() => onWeaponOptionsChange({ ...weaponOptions, groupBy: 'name' })}
+                      className={`px-2 py-1 text-[11px] rounded border transition-colors cursor-pointer ${
+                        weaponOptions.groupBy === 'name'
+                          ? 'bg-sky-500/20 border-sky-400/60 text-sky-200 font-medium'
+                          : 'bg-[#131722] border-white/10 text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      Same Name
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onWeaponOptionsChange({ ...weaponOptions, groupBy: 'archetype_element' })
+                      }
+                      className={`px-2 py-1 text-[11px] rounded border transition-colors cursor-pointer ${
+                        weaponOptions.groupBy === 'archetype_element'
+                          ? 'bg-sky-500/20 border-sky-400/60 text-sky-200 font-medium'
+                          : 'bg-[#131722] border-white/10 text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      Type + Element
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-slate-400">Min Weapon Tier</span>
+                    <span className="font-mono text-sky-400">T{weaponOptions.minWeaponTier}+</span>
+                  </div>
+                  <div className="grid grid-cols-5 gap-1">
+                    {([1, 2, 3, 4, 5] as const).map((tier) => (
+                      <button
+                        key={tier}
+                        type="button"
+                        onClick={() =>
+                          onWeaponOptionsChange({ ...weaponOptions, minWeaponTier: tier })
+                        }
+                        className={`py-1 text-[11px] font-mono rounded border transition-colors cursor-pointer ${
+                          weaponOptions.minWeaponTier === tier
+                            ? 'bg-sky-500/20 border-sky-400/60 text-sky-200'
+                            : 'bg-[#131722] border-white/10 text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        T{tier}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-4 pt-1 text-[11px]">
+                <label className="inline-flex items-center gap-1.5 text-slate-300 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={weaponOptions.keepSeparatePvpRoll}
+                    onChange={(e) =>
+                      onWeaponOptionsChange({
+                        ...weaponOptions,
+                        keepSeparatePvpRoll: e.target.checked,
+                      })
+                    }
+                    className="rounded accent-sky-400"
+                  />
+                  <span>Keep separate PvP copy</span>
+                </label>
+
+                <label className="inline-flex items-center gap-1.5 text-slate-300 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={weaponOptions.shardNeedsReview}
+                    onChange={(e) =>
+                      onWeaponOptionsChange({
+                        ...weaponOptions,
+                        shardNeedsReview: e.target.checked,
+                      })
+                    }
+                    className="rounded accent-rose-400"
+                  />
+                  <span>Flag off-meta singletons</span>
+                </label>
+              </div>
+            </div>
+
+            {/* Armor Thresholds & Target Archetypes (Right) */}
+            <div className="bg-[#0B0E14] border border-white/[0.08] rounded-lg p-3.5 space-y-3">
+              <div className="text-xs font-semibold text-[#E5A93C]">
+                Armor Thresholds &amp; Target Archetypes
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <label htmlFor="stat-tolerance-slider" className="text-slate-400">
+                      Stat Tolerance
+                    </label>
+                    <span className="font-mono text-sky-400 tabular-nums">
+                      {armorOptions.statTolerance === 0
+                        ? 'Strict'
+                        : `±${armorOptions.statTolerance}`}
+                    </span>
+                  </div>
+                  <input
+                    id="stat-tolerance-slider"
+                    type="range"
+                    min={0}
+                    max={8}
+                    step={1}
+                    value={armorOptions.statTolerance}
+                    onChange={(e) =>
+                      onArmorOptionsChange({
+                        ...armorOptions,
+                        statTolerance: Number(e.target.value),
+                      })
+                    }
+                    className="w-full accent-sky-400 cursor-pointer"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <label htmlFor="min-total-slider" className="text-slate-400">
+                      Min Total
+                    </label>
+                    <span className="font-mono text-sky-400 tabular-nums">
+                      {armorOptions.minBaseTotal}+
+                    </span>
+                  </div>
+                  <input
+                    id="min-total-slider"
+                    type="range"
+                    min={50}
+                    max={72}
+                    step={1}
+                    value={armorOptions.minBaseTotal}
+                    onChange={(e) =>
+                      onArmorOptionsChange({
+                        ...armorOptions,
+                        minBaseTotal: Number(e.target.value),
+                      })
+                    }
+                    className="w-full accent-sky-400 cursor-pointer"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-slate-400">Min Tier</span>
+                    <span className="font-mono text-sky-400 tabular-nums">
+                      T{armorOptions.minArmorTier}+
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-5 gap-1">
+                    {([1, 2, 3, 4, 5] as const).map((tier) => (
+                      <button
+                        key={tier}
+                        type="button"
+                        onClick={() =>
+                          onArmorOptionsChange({ ...armorOptions, minArmorTier: tier })
+                        }
+                        className={`py-1 text-[11px] font-mono rounded border transition-colors cursor-pointer ${
+                          armorOptions.minArmorTier === tier
+                            ? 'bg-sky-500/20 border-sky-400/60 text-sky-200'
+                            : 'bg-[#131722] border-white/10 text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        T{tier}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[11px] text-slate-400 mr-1">Archetypes:</span>
+                  {TARGETABLE_ARCHETYPES.map((arch) => {
+                    const active = armorOptions.targetArchetypes.includes(arch);
+                    return (
+                      <button
+                        key={arch}
+                        type="button"
+                        onClick={() => toggleArchetype(arch)}
+                        title={ARCHETYPE_INFO[arch].summary}
+                        className={`px-2 py-0.5 text-[11px] rounded border transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-sky-500/20 border-sky-400/60 text-sky-200 font-medium'
+                            : 'bg-[#131722] border-white/10 text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        {arch}
+                      </button>
+                    );
+                  })}
+                  {armorOptions.targetArchetypes.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onArmorOptionsChange({
+                          ...armorOptions,
+                          targetArchetypes: [],
+                          shardNonTargetArchetypes: false,
+                        })
+                      }
+                      className="inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-white ml-1 cursor-pointer"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      <span>Clear</span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap gap-4 pt-1 text-[11px]">
+                  <label className="inline-flex items-center gap-1.5 text-slate-300 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={armorOptions.shardNonTargetArchetypes}
+                      disabled={armorOptions.targetArchetypes.length === 0}
+                      onChange={(e) =>
+                        onArmorOptionsChange({
+                          ...armorOptions,
+                          shardNonTargetArchetypes: e.target.checked,
+                        })
+                      }
+                      className="rounded accent-rose-400 disabled:opacity-40"
+                    />
+                    <span className={armorOptions.targetArchetypes.length === 0 ? 'text-slate-500' : ''}>
+                      Shard non-target archetypes
+                    </span>
+                  </label>
+
+                  <label className="inline-flex items-center gap-1.5 text-slate-300 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={armorOptions.compareAcrossSets}
+                      onChange={(e) =>
+                        onArmorOptionsChange({
+                          ...armorOptions,
+                          compareAcrossSets: e.target.checked,
+                        })
+                      }
+                      className="rounded accent-sky-400"
+                    />
+                    <span>Compare across sets</span>
+                  </label>
+
+                  <label className="inline-flex items-center gap-1.5 text-slate-300 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={armorOptions.protectSoleSetPiece}
+                      onChange={(e) =>
+                        onArmorOptionsChange({
+                          ...armorOptions,
+                          protectSoleSetPiece: e.target.checked,
+                        })
+                      }
+                      className="rounded accent-emerald-400"
+                    />
+                    <span>Protect sole set piece</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Bulk Unlock Confirmation Panel */}
+      {showBulkConfirm && (
+        <div className="bg-[#161B29] border border-rose-500/40 rounded-lg p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <h3 className="text-sm font-semibold text-white">
+              Unlock {lockedTrashItems.length} Safe-to-Shard Items?
+            </h3>
+            <p className="text-xs text-slate-300 leading-relaxed max-w-2xl">
+              Unlocks dominated, near-duplicate, below-threshold, and Legacy 2.0 items while keeping winners locked. Search{' '}
+              <code className="font-mono text-sky-300 bg-[#0B0E14] px-1.5 py-0.5 rounded">is:unlocked</code>{' '}
+              in DIM to dismantle safely.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={copyDimFilter}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#0B0E14] border border-white/15 rounded-md text-slate-200 hover:border-white/30 cursor-pointer"
+            >
+              {copiedDimQuery ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+              <span>{copiedDimQuery ? 'Copied is:unlocked' : 'Copy is:unlocked'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowBulkConfirm(false)}
+              className="px-3 py-1.5 text-xs font-medium text-slate-400 hover:text-white cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={Boolean(bulkProgress)}
+              onClick={async () => {
+                await onBulkUnlockItems(lockedTrashItems);
+                setShowBulkConfirm(false);
+              }}
+              className="px-3.5 py-1.5 text-xs font-semibold bg-rose-500 text-white rounded-md hover:bg-rose-400 transition-colors disabled:opacity-60 cursor-pointer"
+            >
+              {bulkProgress
+                ? `Unlocking ${bulkProgress.done} / ${bulkProgress.total}...`
+                : 'Confirm Unlock'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Two-Column Decision Board: Weapons (Left) & Armor (Right) */}
+      {loadingProfile ? (
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
+          {[0, 1].map((idx) => (
+            <div
+              key={idx}
+              className="bg-[#131722] border border-white/10 rounded-xl p-5 h-64 animate-pulse"
+            />
+          ))}
+        </div>
+      ) : (
+        <GearDecisionBoard
+          weapons={filteredWeapons}
+          armor={filteredArmor}
+          allWeapons={evaluatedWeapons}
+          allArmor={evaluatedArmor}
+          coachMode={coachMode}
+          combatMode={combatMode}
+          busyLockIds={busyLockIds}
+          onToggleLock={onToggleLock}
+        />
+      )}
+    </div>
+  );
+}

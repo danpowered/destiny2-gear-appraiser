@@ -188,7 +188,7 @@ async function startServer() {
       sendPopupResultHtml(
         { type: 'OAUTH_AUTH_ERROR', error: oauthError },
         400,
-        'Authorization declined or failed. You can close this window and return to Vanguard Vault Coach.'
+        'Authorization declined or failed. You can close this window and return to Destiny 2 Gear Appraiser.'
       );
       return;
     }
@@ -221,7 +221,7 @@ async function startServer() {
       sendPopupResultHtml(
         { type: 'OAUTH_AUTH_SUCCESS' },
         200,
-        'Bungie.net authorization successful. You can close this window and return to Vanguard Vault Coach.'
+        'Bungie.net authorization successful. You can close this window and return to Destiny 2 Gear Appraiser.'
       );
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'OAuth exchange failed';
@@ -366,7 +366,7 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    addLog('info', 'Server', `Vanguard Vault Coach listening on port ${PORT}`);
+    addLog('info', 'Server', `Destiny 2 Gear Appraiser listening on port ${PORT}`);
     if (isBungieConfigured()) {
       setTimeout(() => {
         getManifestBundle(false).catch(() => {
