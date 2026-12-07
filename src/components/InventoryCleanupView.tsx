@@ -139,8 +139,9 @@ export function InventoryCleanupView({
     return evaluatedWeapons
       .filter((item) => {
         if (q) {
-          const perks = [...item.column3Perks, ...item.column4Perks].map((p) => p.name).join(' ');
-          const hay = `${item.name} ${item.weaponType} ${item.damageType} ${perks} ${item.verdict} ${(item.cleanupReasons ?? []).join(' ')}`.toLowerCase();
+          const allCols = item.perkColumns?.flatMap((c) => c.perks) ?? [...item.column3Perks, ...item.column4Perks];
+          const perks = allCols.map((p) => p.name).join(' ');
+          const hay = `${item.name} ${item.weaponType} ${item.damageType} ${item.originTrait ?? ''} ${perks} ${item.verdict} ${(item.cleanupReasons ?? []).join(' ')}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;

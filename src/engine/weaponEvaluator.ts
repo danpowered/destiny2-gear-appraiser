@@ -1,6 +1,7 @@
 import type {
   CommunityRollMatch,
   EvaluatedWeapon,
+  SelectableComboInsight,
   WeaponCleanupOptions,
   WeaponItem,
 } from '../types/destiny.ts';
@@ -223,6 +224,95 @@ function normalizePerk(name: string): string {
   return name.replace(/^enhanced\s+/i, '').trim().toLowerCase();
 }
 
+const SUPPORT_PERK_SCORES: Record<string, { pve: number; pvp: number }> = {
+  // Barrels / Launchers / Bowstrings / Blades
+  'arrowhead brake': { pve: 6, pvp: 7 },
+  'fluted barrel': { pve: 6, pvp: 7 },
+  'smallbore': { pve: 5, pvp: 7 },
+  'corkscrew rifling': { pve: 6, pvp: 6 },
+  'hammer-forged rifling': { pve: 4, pvp: 7 },
+  'chambered compensator': { pve: 4, pvp: 5 },
+  'full bore': { pve: 1, pvp: 5 },
+  'extended barrel': { pve: 3, pvp: 5 },
+  'polygonal rifling': { pve: 3, pvp: 4 },
+  'rifled barrel': { pve: 2, pvp: 5 },
+  'full choke': { pve: 1, pvp: 6 },
+  'barrel shroud': { pve: 4, pvp: 6 },
+  'quick launch': { pve: 7, pvp: 5 },
+  'volatile launch': { pve: 6, pvp: 4 },
+  'linear compensator': { pve: 6, pvp: 5 },
+  'hard launch': { pve: 6, pvp: 4 },
+  'smart drift control': { pve: 5, pvp: 5 },
+  'elastic string': { pve: 7, pvp: 7 },
+  'polymer string': { pve: 6, pvp: 6 },
+  'jagged edge': { pve: 7, pvp: 3 },
+  'honed edge': { pve: 5, pvp: 3 },
+  'tempered truss rod': { pve: 6, pvp: 5 },
+  'auxiliary reserves': { pve: 6, pvp: 4 },
+  // Magazines / Batteries / Arrows / Guards
+  'ricochet rounds': { pve: 5, pvp: 8 },
+  'accurized rounds': { pve: 3, pvp: 8 },
+  'high-caliber rounds': { pve: 4, pvp: 6 },
+  'appended mag': { pve: 7, pvp: 2 },
+  'tactical mag': { pve: 7, pvp: 5 },
+  'flared magwell': { pve: 6, pvp: 5 },
+  'light mag': { pve: 5, pvp: 6 },
+  'seraph rounds': { pve: 6, pvp: 7 },
+  'alloy magazine': { pve: 4, pvp: 3 },
+  'extended mag': { pve: 4, pvp: 1 },
+  'assault mag': { pve: 7, pvp: 7 },
+  'impact casing': { pve: 8, pvp: 2 },
+  'spike grenades': { pve: 8, pvp: 2 },
+  'proximity grenades': { pve: 2, pvp: 7 },
+  'high-velocity rounds': { pve: 6, pvp: 5 },
+  'accelerated coils': { pve: 7, pvp: 6 },
+  'liquid coils': { pve: 5, pvp: 6 },
+  'enhanced battery': { pve: 7, pvp: 3 },
+  'ionized battery': { pve: 5, pvp: 2 },
+  'projection fuse': { pve: 3, pvp: 7 },
+  'fiberglass arrow shaft': { pve: 4, pvp: 7 },
+  'compact arrow shaft': { pve: 6, pvp: 5 },
+  "swordmaster's guard": { pve: 7, pvp: 4 },
+  'heavy guard': { pve: 5, pvp: 4 },
+};
+
+function scoreSupportChoice(name: string, role: 'pve' | 'pvp'): number {
+  const entry = SUPPORT_PERK_SCORES[normalizePerk(name)];
+  return entry ? entry[role] : 1;
+}
+
+function getColumnPerks(weapon: WeaponItem, kind: 'barrel' | 'magazine' | 'origin') {
+  if (weapon.perkColumns && weapon.perkColumns.length > 0) {
+    if (kind === 'origin') {
+      const col = weapon.perkColumns.find((c) => c.kind === 'origin' || c.kind === 'stock');
+      if (col && col.perks.length > 0) return col.perks;
+    } else {
+      const col = weapon.perkColumns.find((c) => c.kind === kind);
+      if (col && col.perks.length > 0) return col.perks;
+    }
+  }
+  if (kind === 'origin' && weapon.originTrait) {
+    return [{ name: weapon.originTrait, description: '', column: 5 as const, isActive: true }];
+  }
+  return [];
+}
+
+function pickBestSupportName(
+  perks: Array<{ name: string; isActive?: boolean }>,
+  preferredMatchedNorms: Set<string>,
+  role: 'pve' | 'pvp'
+): string | undefined {
+  if (perks.length === 0) return undefined;
+  const matched = perks.find((p) => preferredMatchedNorms.has(normalizePerk(p.name)));
+  if (matched) return matched.name;
+  const sorted = [...perks].sort((a, b) => {
+    const scoreDiff = scoreSupportChoice(b.name, role) - scoreSupportChoice(a.name, role);
+    if (scoreDiff !== 0) return scoreDiff;
+    return (b.isActive ? 1 : 0) - (a.isActive ? 1 : 0);
+  });
+  return sorted[0]?.name;
+}
+
 function lookupPerk(name: string): PerkMeta | undefined {
   return PERK_DB[normalizePerk(name)];
 }
@@ -259,6 +349,7 @@ interface ComboAnalysis {
   pvpScore: number;
   bestPveLabel?: string;
   bestPvpLabel?: string;
+  selectableCombos: SelectableComboInsight[];
   roleTags: string[];
   perkNotes: string[];
 }
@@ -357,8 +448,25 @@ function analyzeWeaponPerks(weapon: WeaponItem, useCommunityWishlist: boolean): 
     }
   }
 
+  const barrels = getColumnPerks(weapon, 'barrel');
+  const magazines = getColumnPerks(weapon, 'magazine');
+  const origins = getColumnPerks(weapon, 'origin');
+
+  const pveBarrelBest = barrels.reduce((max, p) => Math.max(max, scoreSupportChoice(p.name, 'pve')), 0);
+  const pveMagBest = magazines.reduce((max, p) => Math.max(max, scoreSupportChoice(p.name, 'pve')), 0);
+  const pvpBarrelBest = barrels.reduce((max, p) => Math.max(max, scoreSupportChoice(p.name, 'pvp')), 0);
+  const pvpMagBest = magazines.reduce((max, p) => Math.max(max, scoreSupportChoice(p.name, 'pvp')), 0);
+  const pveSupportBonus = pveBarrelBest + pveMagBest;
+  const pvpSupportBonus = pvpBarrelBest + pvpMagBest;
+
   if (bestCommunityMatch && bestCommunityMatch.matchedPerks.length >= 2) {
-    const label = `${bestCommunityMatch.matchedPerks[0]} + ${bestCommunityMatch.matchedPerks[1]}`;
+    const normMatched = bestCommunityMatch.matchedPerks.map(normalizePerk);
+    const matchedC3 = c3.find((p) => normMatched.includes(normalizePerk(p.name)));
+    const matchedC4 = c4.find((p) => normMatched.includes(normalizePerk(p.name)));
+    const label =
+      matchedC3 && matchedC4
+        ? `${matchedC3.name} + ${matchedC4.name}`
+        : `${bestCommunityMatch.matchedPerks[0]} + ${bestCommunityMatch.matchedPerks[1]}`;
     if (communityPve && !bestPveLabel) bestPveLabel = label;
     if (communityPvp && !bestPvpLabel) bestPvpLabel = label;
   }
@@ -434,6 +542,117 @@ function analyzeWeaponPerks(weapon: WeaponItem, useCommunityWishlist: boolean): 
     }
   }
 
+  // Build per-combo insights across all selectable Column 3 x Column 4 pairs
+  const selectableCombos: SelectableComboInsight[] = [];
+  const seenComboKeys = new Set<string>();
+
+  for (const p3 of c3) {
+    const n3 = normalizePerk(p3.name);
+    const m3 = lookupPerk(p3.name);
+    for (const p4 of c4) {
+      const n4 = normalizePerk(p4.name);
+      const m4 = lookupPerk(p4.name);
+      const comboKey = `${n3}|${n4}`;
+      if (seenComboKeys.has(comboKey)) continue;
+
+      const pairKey = `${n3}|${n4}`;
+      const reversePairKey = `${n4}|${n3}`;
+      const isNamedMetaPair = META_COMBO_PAIRS.has(pairKey) || META_COMBO_PAIRS.has(reversePairKey);
+      const isPvePair =
+        isNamedMetaPair ||
+        (hasRole(m3, 'reload_energy') && hasRole(m4, 'damage_verb')) ||
+        (hasRole(m3, 'meta_utility') && hasRole(m4, 'damage_verb')) ||
+        (hasRole(m3, 'reload_energy') && hasRole(m4, 'meta_utility')) ||
+        (isSword && (n3 === 'eager edge' || n4 === 'eager edge'));
+      const isPvpPair = hasRole(m3, 'pvp_duel') && hasRole(m4, 'pvp_duel');
+
+      const matchingCommunity = goodCommunity.filter((cm) => {
+        if (cm.matchedPerks.length === 0) return true;
+        const normMatched = cm.matchedPerks.map(normalizePerk);
+        return normMatched.includes(n3) && normMatched.includes(n4);
+      });
+
+      if (!isPvePair && !isPvpPair && matchingCommunity.length === 0) {
+        continue;
+      }
+
+      seenComboKeys.add(comboKey);
+
+      const cmPve = matchingCommunity.some(isCommunityPveMatch);
+      const cmPvp = matchingCommunity.some(isCommunityPvpMatch);
+      const hasPve = isPvePair || cmPve;
+      const hasPvp = isPvpPair || cmPvp;
+
+      const role: SelectableComboInsight['role'] =
+        hasPve && hasPvp
+          ? 'PvE + PvP'
+          : hasPvp
+            ? 'PvP'
+            : hasRole(m3, 'meta_utility') || hasRole(m4, 'meta_utility')
+              ? 'Buildcraft'
+              : 'PvE';
+
+      const exactCm = matchingCommunity.find((cm) => cm.matchType === 'exact');
+      const topCm = [...matchingCommunity].sort((a, b) => {
+        if (a.matchType !== b.matchType) return a.matchType === 'exact' ? -1 : 1;
+        return (b.wishlistSharePct ?? 0) - (a.wishlistSharePct ?? 0);
+      })[0];
+
+      const preferredMatchedNorms = new Set<string>(
+        (exactCm ?? topCm)?.matchedPerks.map(normalizePerk) ?? []
+      );
+      const roleKey: 'pve' | 'pvp' = hasPvp && !hasPve ? 'pvp' : 'pve';
+
+      const barrelName = pickBestSupportName(barrels, preferredMatchedNorms, roleKey);
+      const magName = pickBestSupportName(magazines, preferredMatchedNorms, roleKey);
+      const originName = pickBestSupportName(origins, preferredMatchedNorms, roleKey);
+
+      const matchScope: SelectableComboInsight['matchScope'] = exactCm
+        ? 'full_roll'
+        : matchingCommunity.length > 0
+          ? 'traits_only'
+          : 'synergy_only';
+
+      const tags: string[] = [];
+      for (const cm of matchingCommunity) {
+        for (const t of cm.tags) {
+          if (!tags.includes(t) && tags.length < 3) tags.push(t);
+        }
+      }
+
+      selectableCombos.push({
+        col3Name: p3.name,
+        col4Name: p4.name,
+        barrelName,
+        magName,
+        originName,
+        label: `${p3.name} + ${p4.name}`,
+        role,
+        matchScope,
+        communitySharePct: topCm?.wishlistSharePct,
+        matchingRuleCount: topCm?.matchingRuleCount,
+        totalWeaponRules: topCm?.totalWeaponRules,
+        isWishlistMatch: matchingCommunity.length > 0,
+        tags,
+      });
+    }
+  }
+
+  selectableCombos.sort((a, b) => {
+    if (a.matchScope !== b.matchScope) {
+      const rank = { full_roll: 3, traits_only: 2, synergy_only: 1 };
+      return rank[b.matchScope ?? 'synergy_only'] - rank[a.matchScope ?? 'synergy_only'];
+    }
+    const shareDiff = (b.communitySharePct ?? 0) - (a.communitySharePct ?? 0);
+    if (shareDiff !== 0) return shareDiff;
+    if (a.role === 'PvE + PvP' && b.role !== 'PvE + PvP') return -1;
+    if (b.role === 'PvE + PvP' && a.role !== 'PvE + PvP') return 1;
+    return a.label.localeCompare(b.label);
+  });
+
+  const multiComboBonus =
+    selectableCombos.length > 1 ? Math.min(20, (selectableCombos.length - 1) * 8) : 0;
+
   return {
     hasPveSynergy: bestPveScore >= 90 || communityPve,
     hasPvpDuelling: bestPvpScore >= 90 || communityPvp,
@@ -445,25 +664,59 @@ function analyzeWeaponPerks(weapon: WeaponItem, useCommunityWishlist: boolean): 
     bestCommunityMatch,
     communityPve,
     communityPvp,
-    pveScore: bestPveScore + communityPveBonus + tierBonus + (hasMultiPerkCompression ? 25 : 0),
-    pvpScore: bestPvpScore + communityPvpBonus + tierBonus + (hasMultiPerkCompression ? 20 : 0),
+    pveScore: bestPveScore + communityPveBonus + pveSupportBonus + tierBonus + (hasMultiPerkCompression ? 25 : 0) + multiComboBonus,
+    pvpScore: bestPvpScore + communityPvpBonus + pvpSupportBonus + tierBonus + (hasMultiPerkCompression ? 20 : 0) + multiComboBonus,
     bestPveLabel,
     bestPvpLabel,
+    selectableCombos,
     roleTags,
     perkNotes: perkNotes.slice(0, 4),
   };
 }
 
+function getAllComparablePerksByCol(weapon: WeaponItem): Record<number, Set<string>> {
+  const byCol: Record<number, Set<string>> = {};
+  if (weapon.perkColumns && weapon.perkColumns.length > 0) {
+    for (const col of weapon.perkColumns) {
+      if (!byCol[col.columnIndex]) byCol[col.columnIndex] = new Set();
+      for (const p of col.perks) {
+        byCol[col.columnIndex].add(normalizePerk(p.name));
+      }
+    }
+    return byCol;
+  }
+  byCol[3] = new Set(weapon.column3Perks.map((p) => normalizePerk(p.name)));
+  byCol[4] = new Set(weapon.column4Perks.map((p) => normalizePerk(p.name)));
+  if (weapon.originTrait) {
+    byCol[5] = new Set([normalizePerk(weapon.originTrait)]);
+  }
+  return byCol;
+}
+
 function isPerkSubset(candidate: WeaponItem, keeper: WeaponItem): boolean {
-  const keeperC3 = new Set(keeper.column3Perks.map((p) => normalizePerk(p.name)));
-  const keeperC4 = new Set(keeper.column4Perks.map((p) => normalizePerk(p.name)));
-  const c3Covered =
-    candidate.column3Perks.length > 0 &&
-    candidate.column3Perks.every((p) => keeperC3.has(normalizePerk(p.name)));
-  const c4Covered =
-    candidate.column4Perks.length > 0 &&
-    candidate.column4Perks.every((p) => keeperC4.has(normalizePerk(p.name)));
-  return c3Covered && c4Covered;
+  const candCols = getAllComparablePerksByCol(candidate);
+  const keepCols = getAllComparablePerksByCol(keeper);
+  const candKeys = Object.keys(candCols).map(Number);
+  if (candKeys.length === 0) return false;
+  return candKeys.every((colIdx) => {
+    const cSet = candCols[colIdx];
+    const kSet = keepCols[colIdx];
+    if (!cSet || cSet.size === 0) return true;
+    if (!kSet || kSet.size === 0) return false;
+    return Array.from(cSet).every((name) => kSet.has(name));
+  });
+}
+
+function isSameFullRollPerks(a: WeaponItem, b: WeaponItem): boolean {
+  const aCols = getAllComparablePerksByCol(a);
+  const bCols = getAllComparablePerksByCol(b);
+  const allKeys = new Set([...Object.keys(aCols).map(Number), ...Object.keys(bCols).map(Number)]);
+  for (const colIdx of allKeys) {
+    const aArr = Array.from(aCols[colIdx] ?? []).sort().join('|');
+    const bArr = Array.from(bCols[colIdx] ?? []).sort().join('|');
+    if (aArr !== bArr) return false;
+  }
+  return true;
 }
 
 export function evaluateWeaponVault(
@@ -877,18 +1130,20 @@ export function evaluateWeaponVault(
           bestPrimary.analysis.bestPveLabel ?? bestPrimary.analysis.bestPvpLabel ?? 'stronger perks';
 
         const isCoveredByKeeper = keepers.some((k) => isPerkSubset(weapon, k.weapon));
+        const isExactPerkDuplicate = isSameFullRollPerks(weapon, bestPrimary.weapon);
         const sameCol3 =
           weapon.column3Perks.map((p) => normalizePerk(p.name)).sort().join('|') ===
           bestPrimary.weapon.column3Perks.map((p) => normalizePerk(p.name)).sort().join('|');
         const sameCol4 =
           weapon.column4Perks.map((p) => normalizePerk(p.name)).sort().join('|') ===
           bestPrimary.weapon.column4Perks.map((p) => normalizePerk(p.name)).sort().join('|');
-        const isExactPerkDuplicate = sameCol3 && sameCol4;
+        const sameTraitsDifferentSupport = sameCol3 && sameCol4 && !isExactPerkDuplicate;
 
         const ownComboLabel = analysis.bestPveLabel ?? analysis.bestPvpLabel;
         const hasDistinctSynergy =
           !isCoveredByKeeper &&
           !isExactPerkDuplicate &&
+          !sameTraitsDifferentSupport &&
           !belowMinTier &&
           (analysis.hasCommunityMatch ||
             analysis.hasPveSynergy ||
@@ -932,14 +1187,16 @@ export function evaluateWeaponVault(
 
         const reasons = [
           isExactPerkDuplicate
-            ? `Exact perk duplicate of Tier ${bestPrimary.weapon.weaponTier} ${bestPrimary.weapon.name} in ${bestPrimary.weapon.location}`
-            : isCoveredByKeeper
-              ? `All perks already covered on your multi-perk ${bestPrimary.weapon.name} in ${bestPrimary.weapon.location}`
-              : analysis.hasCommunityTrashOnly
-                ? `Flagged as suboptimal in community wishlist compared to ${bestPrimary.weapon.name}`
-                : options.groupBy === 'archetype_element'
-                  ? `Outclassed in ${weapon.damageType} ${weapon.weaponType} pool by Tier ${bestPrimary.weapon.weaponTier} ${bestPrimary.weapon.name} (${betterCombo})`
-                  : `Outclassed by Tier ${bestPrimary.weapon.weaponTier} ${bestPrimary.weapon.name} in ${bestPrimary.weapon.location} (${betterCombo})`,
+            ? `Exact perk duplicate across all columns of Tier ${bestPrimary.weapon.weaponTier} ${bestPrimary.weapon.name} in ${bestPrimary.weapon.location}`
+            : sameTraitsDifferentSupport
+              ? `Same trait pair (${ownComboLabel || 'Col 3 + 4'}) with weaker barrel/magazine options than Tier ${bestPrimary.weapon.weaponTier} ${bestPrimary.weapon.name} in ${bestPrimary.weapon.location}`
+              : isCoveredByKeeper
+                ? `All barrels, mags, and traits already covered on your multi-perk ${bestPrimary.weapon.name} in ${bestPrimary.weapon.location}`
+                : analysis.hasCommunityTrashOnly
+                  ? `Flagged as suboptimal in community wishlist compared to ${bestPrimary.weapon.name}`
+                  : options.groupBy === 'archetype_element'
+                    ? `Outclassed in ${weapon.damageType} ${weapon.weaponType} pool by Tier ${bestPrimary.weapon.weaponTier} ${bestPrimary.weapon.name} (${betterCombo})`
+                    : `Outclassed by Tier ${bestPrimary.weapon.weaponTier} ${bestPrimary.weapon.name} in ${bestPrimary.weapon.location} (${betterCombo})`,
         ];
         if (belowMinTier) {
           reasons.push(`Lower Tier ${weapon.weaponTier} superseded by Tier ${bestPrimary.weapon.weaponTier}`);
@@ -958,15 +1215,19 @@ export function evaluateWeaponVault(
             roleTags: analysis.roleTags.length > 0 ? analysis.roleTags : ['Redundant Duplicate'],
             coachHeadline: isExactPerkDuplicate
               ? `Exact perk duplicate of your Tier ${bestPrimary.weapon.weaponTier} ${bestPrimary.weapon.name} (${bestPrimary.weapon.location}).`
-              : isCoveredByKeeper
-                ? `All perks already compressed inside your Tier ${bestPrimary.weapon.weaponTier} ${bestPrimary.weapon.name} (${bestPrimary.weapon.location}).`
-                : `Outclassed by your Tier ${bestPrimary.weapon.weaponTier} ${bestPrimary.weapon.name} (${betterCombo}).`,
+              : sameTraitsDifferentSupport
+                ? `Same traits as your Tier ${bestPrimary.weapon.weaponTier} ${bestPrimary.weapon.name}, outclassed on barrel/magazine rolls.`
+                : isCoveredByKeeper
+                  ? `All perks across every column already compressed inside your Tier ${bestPrimary.weapon.weaponTier} ${bestPrimary.weapon.name} (${bestPrimary.weapon.location}).`
+                  : `Outclassed by your Tier ${bestPrimary.weapon.weaponTier} ${bestPrimary.weapon.name} (${betterCombo}).`,
             coachDetails: [
               isExactPerkDuplicate
-                ? `Identical perk roll to the copy kept in your ${bestPrimary.weapon.location}.`
-                : isCoveredByKeeper
-                  ? `Your keeper already includes every Column 3 & 4 perk on this copy.`
-                  : `Compared against ${groupSize} ${options.groupBy === 'archetype_element' ? `${weapon.damageType} ${weapon.weaponType}` : weapon.name} copies; lacks a distinct community or meta synergy over your keeper.`,
+                ? `Identical perks across all columns to the copy kept in your ${bestPrimary.weapon.location}.`
+                : sameTraitsDifferentSupport
+                  ? `Your keeper in ${bestPrimary.weapon.location} has stronger barrel/magazine options or higher tier.`
+                  : isCoveredByKeeper
+                    ? `Your keeper already includes every selectable barrel, magazine, trait, and origin perk on this copy.`
+                    : `Compared against ${groupSize} ${options.groupBy === 'archetype_element' ? `${weapon.damageType} ${weapon.weaponType}` : weapon.name} copies; lacks a distinct community or meta synergy over your keeper.`,
               ...analysis.perkNotes,
             ],
             cleanupReasons: reasons,
@@ -977,13 +1238,18 @@ export function evaluateWeaponVault(
     }
 
     for (const draft of groupDrafts) {
+      const combos = draft.entry.analysis.selectableCombos;
       if (draft.entry.weapon.instanceId === bestPrimary.weapon.instanceId && dominatedInGroup.length > 0) {
         results.push({
           ...draft.evaluated,
+          selectableCombos: combos.length > 0 ? combos : undefined,
           replacesItems: dominatedInGroup,
         });
       } else {
-        results.push(draft.evaluated);
+        results.push({
+          ...draft.evaluated,
+          selectableCombos: combos.length > 0 ? combos : undefined,
+        });
       }
     }
   }

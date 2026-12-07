@@ -8,8 +8,10 @@ import type {
   GuardianClass,
   GuardianProfile,
   PlaySessionInfo,
+  WeaponColumnKind,
   WeaponItem,
   WeaponPerk,
+  WeaponPerkColumn,
 } from '../src/types/destiny.ts';
 import { addLog } from './logger.ts';
 import { getManifestBundle, type CompactItemDef, type ManifestBundle } from './manifest.ts';
@@ -616,6 +618,7 @@ export async function fetchLiveDestinyProfile(accessToken: string): Promise<Guar
       const perkSocketIndexes = weaponPerkCat?.socketIndexes ?? [];
       const col3Perks: WeaponPerk[] = [];
       const col4Perks: WeaponPerk[] = [];
+      const perkColumns: WeaponPerkColumn[] = [];
       let originTrait: string | undefined;
       let masterwork = 'Handling';
       let enhanced = false;
@@ -629,67 +632,131 @@ export async function fetchLiveDestinyProfile(accessToken: string): Promise<Guar
         }
       }
 
-      // Column 3 & 4 traits (typically indexes 3 & 4 in Destiny 2 weaponPerkCat)
-      const traitIndexes = perkSocketIndexes.filter((idx) => {
-        const sock = socketsArr[idx];
-        const pDef = sock?.plugHash ? manifest.items[String(sock.plugHash)] : undefined;
-        const catId = pDef?.plugCategoryIdentifier ?? '';
-        return catId.includes('frames') || catId.includes('origins') ? false : true;
-      });
+      const isSkippedSocketCategory = (catId: string): boolean =>
+        catId === 'intrinsics' ||
+        catId.includes('intrinsic') ||
+        catId.includes('tracker') ||
+        catId.includes('memento') ||
+        catId.includes('catalyst') ||
+        catId.includes('empty') ||
+        catId.includes('cosmetic') ||
+        catId.includes('shader') ||
+        catId.includes('skins') ||
+        catId.includes('mod_') ||
+        catId.includes('masterworks') ||
+        catId.includes('frame_identifiers');
 
-      // Fallback positional heuristic: last 2 non-origin trait sockets in perkSocketIndexes
-      const col3Idx = traitIndexes.length >= 4 ? traitIndexes[2] : perkSocketIndexes[3];
-      const col4Idx = traitIndexes.length >= 4 ? traitIndexes[3] : perkSocketIndexes[4];
-      const originIdx = perkSocketIndexes[perkSocketIndexes.length - 1];
-
-      const extractPerksAtIndex = (sockIdx: number | undefined, col: 3 | 4): WeaponPerk[] => {
-        if (sockIdx === undefined) return [];
+      const extractSocketColumn = (
+        sockIdx: number,
+        columnNumber: 1 | 2 | 3 | 4 | 5
+      ): { perks: WeaponPerk[]; catId: string } => {
         const activeHash = socketsArr[sockIdx]?.plugHash;
         const available = plugsMap[String(sockIdx)] ?? (activeHash ? [{ plugItemHash: activeHash }] : []);
         const seen = new Set<string>();
         const list: WeaponPerk[] = [];
+        let detectedCatId = '';
+
         for (const p of available) {
           const h = String(p.plugItemHash);
           if (seen.has(h)) continue;
           seen.add(h);
           const pDef = manifest.items[h];
-          if (!pDef) continue;
-          if (pDef.name.toLowerCase().includes('enhanced')) enhanced = true;
+          if (!pDef || !pDef.name) continue;
+          const catId = (pDef.plugCategoryIdentifier ?? '').toLowerCase();
+          if (isSkippedSocketCategory(catId)) continue;
+          const lowerName = pDef.name.trim().toLowerCase();
+          if (
+            lowerName === 'randomized perks' ||
+            lowerName.startsWith('empty ') ||
+            lowerName.startsWith('upgrade masterwork')
+          ) {
+            continue;
+          }
+          if (!detectedCatId && catId) detectedCatId = catId;
+          if (lowerName.includes('enhanced')) enhanced = true;
           list.push({
             hash: h,
             name: pDef.name,
             description: pDef.description,
-            column: col,
+            icon: pDef.icon ? `https://www.bungie.net${pDef.icon}` : undefined,
+            column: columnNumber,
             isActive: Number(h) === Number(activeHash),
           });
         }
-        return list;
+        return { perks: list, catId: detectedCatId };
       };
 
-      col3Perks.push(...extractPerksAtIndex(col3Idx, 3));
-      col4Perks.push(...extractPerksAtIndex(col4Idx, 4));
+      // Classify every valid socket in WEAPON PERKS in exact in-game left-to-right order.
+      // Note: In Bungie's Manifest, `intrinsics` is the weapon frame, while `frames` is the category for Column 3 & 4 trait perks.
+      const rawColumns: Array<{
+        kind: WeaponColumnKind;
+        label: string;
+        perks: WeaponPerk[];
+      }> = [];
+      let traitOrdinal = 0;
+
+      for (const sockIdx of perkSocketIndexes) {
+        const { perks, catId } = extractSocketColumn(sockIdx, 3);
+        if (perks.length === 0) continue;
+
+        let kind: WeaponColumnKind;
+        let label: string;
+        if (/barrel|tube|scope|sight|bowstring|blade|haft/i.test(catId)) {
+          kind = 'barrel';
+          label = 'Barrel';
+        } else if (/magazine|batter|arrow|guard|bolt/i.test(catId)) {
+          kind = 'magazine';
+          label = 'Magazine';
+        } else if (catId.includes('origins')) {
+          kind = 'origin';
+          label = 'Origin';
+        } else if (/stock|grip/i.test(catId)) {
+          kind = 'stock';
+          label = catId.includes('stock') ? 'Stock' : 'Grip';
+        } else {
+          traitOrdinal++;
+          kind = traitOrdinal === 1 ? 'trait1' : 'trait2';
+          label = traitOrdinal === 1 ? 'Trait 1' : 'Trait 2';
+        }
+
+        rawColumns.push({ kind, label, perks });
+      }
+
+      const kindToColumnNumber: Record<WeaponColumnKind, 1 | 2 | 3 | 4 | 5> = {
+        barrel: 1,
+        magazine: 2,
+        trait1: 3,
+        trait2: 4,
+        origin: 5,
+        stock: 5,
+      };
+
+      for (const col of rawColumns) {
+        const columnIndex = kindToColumnNumber[col.kind];
+        const normalizedPerks = col.perks.map((p) => ({ ...p, column: columnIndex }));
+        perkColumns.push({
+          columnIndex,
+          kind: col.kind,
+          label: col.label,
+          perks: normalizedPerks,
+        });
+        if (col.kind === 'trait1' && col3Perks.length === 0) {
+          col3Perks.push(...normalizedPerks);
+        } else if (col.kind === 'trait2') {
+          col4Perks.push(...normalizedPerks);
+        } else if (col.kind === 'origin') {
+          const activeOrigin = normalizedPerks.find((p) => p.isActive) ?? normalizedPerks[0];
+          if (activeOrigin) originTrait = activeOrigin.name;
+        }
+      }
 
       // Collect all barrel/mag/trait/origin perk hashes & normalized names for full wishlist matching
       const allPerkHashSet = new Set<string>();
       const allPerkNameSet = new Set<string>();
-      for (const sIdx of perkSocketIndexes) {
-        const activeH = socketsArr[sIdx]?.plugHash;
-        const avail = plugsMap[String(sIdx)] ?? (activeH ? [{ plugItemHash: activeH }] : []);
-        for (const p of avail) {
-          const ph = String(p.plugItemHash);
-          allPerkHashSet.add(ph);
-          const pDef = manifest.items[ph];
-          if (pDef?.name) {
-            allPerkNameSet.add(pDef.name.replace(/^enhanced\s+/i, '').trim().toLowerCase());
-          }
-        }
-      }
-
-      if (originIdx !== undefined && originIdx !== col4Idx) {
-        const oHash = socketsArr[originIdx]?.plugHash;
-        const oDef = oHash ? manifest.items[String(oHash)] : undefined;
-        if (oDef?.plugCategoryIdentifier?.includes('origins')) {
-          originTrait = oDef.name;
+      for (const col of perkColumns) {
+        for (const p of col.perks) {
+          if (p.hash) allPerkHashSet.add(p.hash);
+          allPerkNameSet.add(p.name.replace(/^enhanced\s+/i, '').trim().toLowerCase());
         }
       }
 
@@ -722,6 +789,7 @@ export async function fetchLiveDestinyProfile(accessToken: string): Promise<Guar
         masterworked,
         crafted,
         enhanced,
+        perkColumns: perkColumns.length > 0 ? perkColumns : undefined,
         column3Perks: col3Perks,
         column4Perks: col4Perks,
         allPerkHashes: Array.from(allPerkHashSet),

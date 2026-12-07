@@ -130,7 +130,7 @@ export function ReferenceSections() {
               Community Weapon Meta (voltron.txt)
             </h3>
             <p className="text-xs text-slate-300 leading-relaxed">
-              Live weapons are matched against the community-curated <strong className="text-white">DIM voltron.txt</strong> wishlist (including Enhanced perk equivalence) alongside 135+ PvE, PvP, and buildcraft synergies. Duplicates with distinct viable rolls go to <strong className="text-slate-200">Needs Review</strong> so interesting alternatives are never flagged Safe to Dismantle.
+              Every selectable perk column (barrels, magazines, Column 3 &amp; 4 traits, and origin perks) is evaluated against the community-curated <strong className="text-white">DIM voltron.txt</strong> wishlist (including Enhanced equivalence) and 135+ PvE, PvP, and buildcraft synergies. Tooltips show the in-game perk columns first, then list possible current-roll combinations with wishlist share %, and finally explain the verdict.
             </p>
           </div>
         </div>

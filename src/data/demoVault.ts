@@ -507,6 +507,52 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
       masterworked: false,
       crafted: false,
       enhanced: true,
+      perkColumns: [
+        {
+          columnIndex: 1,
+          kind: 'barrel',
+          label: 'Barrel',
+          perks: [
+            { name: 'Arrowhead Brake', description: 'Greatly controls recoil.', column: 1, isActive: true },
+            { name: 'Fluted Barrel', description: 'Greatly increases handling speed.', column: 1 },
+          ],
+        },
+        {
+          columnIndex: 2,
+          kind: 'magazine',
+          label: 'Magazine',
+          perks: [
+            { name: 'Tactical Mag', description: 'Increases stability, reload, and mag size.', column: 2, isActive: true },
+            { name: 'Appended Mag', description: 'Increases magazine size.', column: 2 },
+          ],
+        },
+        {
+          columnIndex: 3,
+          kind: 'trait1',
+          label: 'Trait 1',
+          perks: [
+            { name: 'Eddy Current', description: 'Sprinting or Amplified boosts reload.', column: 3, isActive: true },
+            { name: 'Stats for All', description: 'Hitting 3 targets boosts all weapon stats.', column: 3 },
+          ],
+        },
+        {
+          columnIndex: 4,
+          kind: 'trait2',
+          label: 'Trait 2',
+          perks: [
+            { name: 'Jolting Feedback', description: 'Sustained hits apply Arc Jolt.', column: 4, isActive: true },
+            { name: 'Frenzy', description: 'Extended combat boosts damage and reload.', column: 4 },
+          ],
+        },
+        {
+          columnIndex: 5,
+          kind: 'origin',
+          label: 'Origin',
+          perks: [
+            { name: 'Dark Ether Reaper', description: 'Creates Dark Ether bursts on defeat.', column: 5, isActive: true },
+          ],
+        },
+      ],
       column3Perks: [
         { name: 'Eddy Current', description: 'Sprinting or Amplified boosts reload.', column: 3, isActive: true },
         { name: 'Stats for All', description: 'Hitting 3 targets boosts all weapon stats.', column: 3 },
@@ -523,6 +569,9 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
           tags: ['PvE', 'Arc-Build'],
           notes: 'Eddy Current + Jolting Feedback chains Arc Jolt effortlessly while Amplified.',
           matchedPerks: ['Eddy Current', 'Jolting Feedback'],
+          wishlistSharePct: 34,
+          matchingRuleCount: 14,
+          totalWeaponRules: 41,
         },
       ],
       locked: false,
@@ -543,6 +592,50 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
       masterworked: false,
       crafted: false,
       enhanced: false,
+      perkColumns: [
+        {
+          columnIndex: 1,
+          kind: 'barrel',
+          label: 'Barrel',
+          perks: [
+            { name: 'Polygonal Rifling', description: 'Increases stability.', column: 1, isActive: true },
+            { name: 'Chambered Compensator', description: 'Increases stability and recoil control.', column: 1 },
+          ],
+        },
+        {
+          columnIndex: 2,
+          kind: 'magazine',
+          label: 'Magazine',
+          perks: [
+            { name: 'Extended Mag', description: 'Greatly increases magazine size.', column: 2, isActive: true },
+            { name: 'Alloy Magazine', description: 'Faster reloads when empty.', column: 2 },
+          ],
+        },
+        {
+          columnIndex: 3,
+          kind: 'trait1',
+          label: 'Trait 1',
+          perks: [
+            { name: 'Subsistence', description: 'Kills partially refill mag.', column: 3, isActive: true },
+          ],
+        },
+        {
+          columnIndex: 4,
+          kind: 'trait2',
+          label: 'Trait 2',
+          perks: [
+            { name: 'Rampage', description: 'Kills stack bonus damage.', column: 4, isActive: true },
+          ],
+        },
+        {
+          columnIndex: 5,
+          kind: 'origin',
+          label: 'Origin',
+          perks: [
+            { name: 'Bray Legacy', description: 'Dealing damage generates ability energy.', column: 5, isActive: true },
+          ],
+        },
+      ],
       column3Perks: [
         { name: 'Subsistence', description: 'Kills partially refill mag.', column: 3, isActive: true },
       ],
@@ -568,6 +661,50 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
       masterworked: false,
       crafted: false,
       enhanced: false,
+      perkColumns: [
+        {
+          columnIndex: 1,
+          kind: 'barrel',
+          label: 'Barrel',
+          perks: [
+            { name: 'Corkscrew Rifling', description: 'Increases range, stability, and handling.', column: 1, isActive: true },
+            { name: 'Fluted Barrel', description: 'Greatly increases handling speed.', column: 1 },
+          ],
+        },
+        {
+          columnIndex: 2,
+          kind: 'magazine',
+          label: 'Magazine',
+          perks: [
+            { name: 'Flared Magwell', description: 'Slightly increases stability and reload.', column: 2, isActive: true },
+            { name: 'High-Caliber Rounds', description: 'Increases range and flinch.', column: 2 },
+          ],
+        },
+        {
+          columnIndex: 3,
+          kind: 'trait1',
+          label: 'Trait 1',
+          perks: [
+            { name: 'Demolitionist', description: 'Kills generate grenade energy.', column: 3, isActive: true },
+          ],
+        },
+        {
+          columnIndex: 4,
+          kind: 'trait2',
+          label: 'Trait 2',
+          perks: [
+            { name: 'Incandescent', description: 'Solar kills spread Scorch.', column: 4, isActive: true },
+          ],
+        },
+        {
+          columnIndex: 5,
+          kind: 'origin',
+          label: 'Origin',
+          perks: [
+            { name: 'Restoration Ritual', description: 'Reviving or finishers reload and ready weapon.', column: 5, isActive: true },
+          ],
+        },
+      ],
       column3Perks: [
         { name: 'Demolitionist', description: 'Kills generate grenade energy.', column: 3, isActive: true },
       ],
@@ -594,6 +731,55 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
       masterworked: true,
       crafted: false,
       enhanced: true,
+      perkColumns: [
+        {
+          columnIndex: 1,
+          kind: 'barrel',
+          label: 'Barrel',
+          perks: [
+            { name: 'Arrowhead Brake', description: 'Greatly controls recoil and increases handling.', column: 1, isActive: true },
+            { name: 'Smallbore', description: 'Increases range and stability.', column: 1 },
+          ],
+        },
+        {
+          columnIndex: 2,
+          kind: 'magazine',
+          label: 'Magazine',
+          perks: [
+            { name: 'Ricochet Rounds', description: 'Increases stability and range.', column: 2, isActive: true },
+            { name: 'Appended Mag', description: 'Increases magazine size.', column: 2 },
+          ],
+        },
+        {
+          columnIndex: 3,
+          kind: 'trait1',
+          label: 'Trait 1',
+          perks: [
+            { name: 'Heal Clip', description: 'Reloading after a kill grants Cure.', column: 3, isActive: true },
+            { name: 'Demolitionist', description: 'Kills generate grenade energy.', column: 3 },
+            { name: 'Lone Wolf', description: 'Boosts aim assist and airborne stats.', column: 3 },
+          ],
+        },
+        {
+          columnIndex: 4,
+          kind: 'trait2',
+          label: 'Trait 2',
+          perks: [
+            { name: 'Incandescent', description: 'Solar kills spread Scorch.', column: 4, isActive: true },
+            { name: 'Chaos Reshaped', description: 'Combat stacks damage and healing.', column: 4 },
+            { name: 'Target Lock', description: 'Sustained hits raise damage.', column: 4 },
+          ],
+        },
+        {
+          columnIndex: 5,
+          kind: 'origin',
+          label: 'Origin',
+          perks: [
+            { name: 'Bray Legacy', description: 'Dealing damage generates ability energy.', column: 5, isActive: true },
+            { name: 'Veist Stinger', description: 'Damaging targets has a chance to refill mag.', column: 5 },
+          ],
+        },
+      ],
       column3Perks: [
         { name: 'Heal Clip', description: 'Reloading after a kill grants Cure.', column: 3, isActive: true },
         { name: 'Demolitionist', description: 'Kills generate grenade energy.', column: 3 },
@@ -609,9 +795,22 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
         {
           source: 'DIM Community Wishlist (voltron.txt)',
           matchType: 'exact',
-          tags: ['PvE', 'PvP', 'EndGame'],
-          notes: 'Heal Clip + Incandescent/Chaos Reshaped for Endgame PvE; Lone Wolf + Target Lock for Crucible.',
-          matchedPerks: ['Heal Clip', 'Incandescent'],
+          tags: ['PvE', 'EndGame'],
+          notes: 'Heal Clip + Incandescent is the premier Endgame PvE Solar survival combo.',
+          matchedPerks: ['Arrowhead Brake', 'Appended Mag', 'Heal Clip', 'Incandescent'],
+          wishlistSharePct: 44,
+          matchingRuleCount: 22,
+          totalWeaponRules: 50,
+        },
+        {
+          source: 'DIM Community Wishlist (voltron.txt)',
+          matchType: 'exact',
+          tags: ['PvP', 'M+KB', 'Controller'],
+          notes: 'Lone Wolf + Target Lock converts this SMG into a Crucible dueling roll.',
+          matchedPerks: ['Smallbore', 'Ricochet Rounds', 'Lone Wolf', 'Target Lock'],
+          wishlistSharePct: 22,
+          matchingRuleCount: 11,
+          totalWeaponRules: 50,
         },
       ],
       locked: true,
@@ -631,6 +830,48 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
       masterworked: false,
       crafted: false,
       enhanced: false,
+      perkColumns: [
+        {
+          columnIndex: 1,
+          kind: 'barrel',
+          label: 'Barrel',
+          perks: [
+            { name: 'Arrowhead Brake', description: 'Greatly controls recoil.', column: 1, isActive: true },
+          ],
+        },
+        {
+          columnIndex: 2,
+          kind: 'magazine',
+          label: 'Magazine',
+          perks: [
+            { name: 'Appended Mag', description: 'Increases magazine size.', column: 2, isActive: true },
+          ],
+        },
+        {
+          columnIndex: 3,
+          kind: 'trait1',
+          label: 'Trait 1',
+          perks: [
+            { name: 'Demolitionist', description: 'Kills generate grenade energy.', column: 3, isActive: true },
+          ],
+        },
+        {
+          columnIndex: 4,
+          kind: 'trait2',
+          label: 'Trait 2',
+          perks: [
+            { name: 'Incandescent', description: 'Solar kills spread Scorch.', column: 4, isActive: true },
+          ],
+        },
+        {
+          columnIndex: 5,
+          kind: 'origin',
+          label: 'Origin',
+          perks: [
+            { name: 'Bray Legacy', description: 'Dealing damage generates ability energy.', column: 5, isActive: true },
+          ],
+        },
+      ],
       column3Perks: [
         { name: 'Demolitionist', description: 'Kills generate grenade energy.', column: 3, isActive: true },
       ],
@@ -658,6 +899,52 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
       masterworked: true,
       crafted: false,
       enhanced: true,
+      perkColumns: [
+        {
+          columnIndex: 1,
+          kind: 'barrel',
+          label: 'Barrel',
+          perks: [
+            { name: 'Fluted Barrel', description: 'Greatly increases handling speed.', column: 1, isActive: true },
+            { name: 'Smallbore', description: 'Increases range and stability.', column: 1 },
+          ],
+        },
+        {
+          columnIndex: 2,
+          kind: 'magazine',
+          label: 'Magazine',
+          perks: [
+            { name: 'Tactical Mag', description: 'Increases stability, reload, and mag size.', column: 2, isActive: true },
+            { name: 'Flared Magwell', description: 'Increases reload speed.', column: 2 },
+          ],
+        },
+        {
+          columnIndex: 3,
+          kind: 'trait1',
+          label: 'Trait 1',
+          perks: [
+            { name: 'Rimestealer', description: 'Shattering crystals grants Frost Armor.', column: 3, isActive: true },
+            { name: 'Outlaw', description: 'Precision kills boost reload.', column: 3 },
+          ],
+        },
+        {
+          columnIndex: 4,
+          kind: 'trait2',
+          label: 'Trait 2',
+          perks: [
+            { name: 'Headstone', description: 'Precision kills spawn a Stasis crystal.', column: 4, isActive: true },
+            { name: 'Frenzy', description: 'Extended combat boosts damage.', column: 4 },
+          ],
+        },
+        {
+          columnIndex: 5,
+          kind: 'origin',
+          label: 'Origin',
+          perks: [
+            { name: 'Roar of Battle', description: 'Final blows near allies boost reload & handling.', column: 5, isActive: true },
+          ],
+        },
+      ],
       column3Perks: [
         { name: 'Rimestealer', description: 'Shattering crystals grants Frost Armor.', column: 3, isActive: true },
         { name: 'Outlaw', description: 'Precision kills boost reload.', column: 3 },
@@ -673,7 +960,10 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
           matchType: 'exact',
           tags: ['PvE', 'Stasis-Build'],
           notes: 'Rimestealer + Headstone turns precision kills into Frost Armor and Stasis crystals.',
-          matchedPerks: ['Rimestealer', 'Headstone'],
+          matchedPerks: ['Fluted Barrel', 'Tactical Mag', 'Rimestealer', 'Headstone'],
+          wishlistSharePct: 52,
+          matchingRuleCount: 13,
+          totalWeaponRules: 25,
         },
       ],
       locked: true,
@@ -693,6 +983,50 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
       masterworked: true,
       crafted: false,
       enhanced: true,
+      perkColumns: [
+        {
+          columnIndex: 1,
+          kind: 'barrel',
+          label: 'Barrel',
+          perks: [
+            { name: 'Hammer-Forged Rifling', description: 'Increases range.', column: 1, isActive: true },
+            { name: 'Corkscrew Rifling', description: 'Balanced range, stability, and handling.', column: 1 },
+          ],
+        },
+        {
+          columnIndex: 2,
+          kind: 'magazine',
+          label: 'Magazine',
+          perks: [
+            { name: 'Accurized Rounds', description: 'Greatly increases range.', column: 2, isActive: true },
+            { name: 'Ricochet Rounds', description: 'Increases stability and range.', column: 2 },
+          ],
+        },
+        {
+          columnIndex: 3,
+          kind: 'trait1',
+          label: 'Trait 1',
+          perks: [
+            { name: 'Keep Away', description: 'Long-range distance grants Range & reload.', column: 3, isActive: true },
+          ],
+        },
+        {
+          columnIndex: 4,
+          kind: 'trait2',
+          label: 'Trait 2',
+          perks: [
+            { name: 'Opening Shot', description: 'Boosts range and accuracy on initial shot.', column: 4, isActive: true },
+          ],
+        },
+        {
+          columnIndex: 5,
+          kind: 'origin',
+          label: 'Origin',
+          perks: [
+            { name: 'Roar of Battle', description: 'Final blows near allies boost reload & handling.', column: 5, isActive: true },
+          ],
+        },
+      ],
       column3Perks: [
         { name: 'Keep Away', description: 'Long-range distance grants Range & reload.', column: 3, isActive: true },
       ],
@@ -706,7 +1040,10 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
           matchType: 'exact',
           tags: ['PvP', 'M+KB', 'Controller'],
           notes: 'Keep Away + Opening Shot maximizes 140rpm Hand Cannon consistency in Trials & Crucible.',
-          matchedPerks: ['Keep Away', 'Opening Shot'],
+          matchedPerks: ['Hammer-Forged Rifling', 'Accurized Rounds', 'Keep Away', 'Opening Shot'],
+          wishlistSharePct: 48,
+          matchingRuleCount: 12,
+          totalWeaponRules: 25,
         },
       ],
       locked: true,
@@ -726,6 +1063,48 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
       masterworked: false,
       crafted: false,
       enhanced: false,
+      perkColumns: [
+        {
+          columnIndex: 1,
+          kind: 'barrel',
+          label: 'Barrel',
+          perks: [
+            { name: 'Extended Barrel', description: 'Increases range, decreases handling.', column: 1, isActive: true },
+          ],
+        },
+        {
+          columnIndex: 2,
+          kind: 'magazine',
+          label: 'Magazine',
+          perks: [
+            { name: 'Extended Mag', description: 'Greatly increases magazine size.', column: 2, isActive: true },
+          ],
+        },
+        {
+          columnIndex: 3,
+          kind: 'trait1',
+          label: 'Trait 1',
+          perks: [
+            { name: 'Slideways', description: 'Sliding partially reloads.', column: 3, isActive: true },
+          ],
+        },
+        {
+          columnIndex: 4,
+          kind: 'trait2',
+          label: 'Trait 2',
+          perks: [
+            { name: 'Vorpal Weapon', description: 'Bonus boss damage.', column: 4, isActive: true },
+          ],
+        },
+        {
+          columnIndex: 5,
+          kind: 'origin',
+          label: 'Origin',
+          perks: [
+            { name: 'Roar of Battle', description: 'Final blows near allies boost reload & handling.', column: 5, isActive: true },
+          ],
+        },
+      ],
       column3Perks: [
         { name: 'Slideways', description: 'Sliding partially reloads.', column: 3, isActive: true },
       ],
@@ -752,6 +1131,48 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
       masterworked: true,
       crafted: true,
       enhanced: true,
+      perkColumns: [
+        {
+          columnIndex: 1,
+          kind: 'barrel',
+          label: 'Barrel',
+          perks: [
+            { name: 'Quick Launch', description: 'Greatly increases projectile velocity and handling.', column: 1, isActive: true },
+          ],
+        },
+        {
+          columnIndex: 2,
+          kind: 'magazine',
+          label: 'Magazine',
+          perks: [
+            { name: 'Impact Casing', description: 'Increases direct hit damage.', column: 2, isActive: true },
+          ],
+        },
+        {
+          columnIndex: 3,
+          kind: 'trait1',
+          label: 'Trait 1',
+          perks: [
+            { name: 'Reconstruction', description: 'Auto-reloads up to 2x mag size.', column: 3, isActive: true },
+          ],
+        },
+        {
+          columnIndex: 4,
+          kind: 'trait2',
+          label: 'Trait 2',
+          perks: [
+            { name: 'Bait and Switch', description: '3-weapon hits grant +30% damage.', column: 4, isActive: true },
+          ],
+        },
+        {
+          columnIndex: 5,
+          kind: 'origin',
+          label: 'Origin',
+          perks: [
+            { name: 'Explosive Pact', description: 'Grenade use refills mag and boosts handling.', column: 5, isActive: true },
+          ],
+        },
+      ],
       column3Perks: [
         { name: 'Reconstruction', description: 'Auto-reloads up to 2x mag size.', column: 3, isActive: true },
       ],
@@ -765,7 +1186,10 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
           matchType: 'exact',
           tags: ['PvE', 'Raid', 'Boss-DPS'],
           notes: 'Reconstruction + Bait and Switch remains a premier raid boss damage Rocket Launcher roll.',
-          matchedPerks: ['Reconstruction', 'Bait and Switch'],
+          matchedPerks: ['Quick Launch', 'Impact Casing', 'Reconstruction', 'Bait and Switch'],
+          wishlistSharePct: 58,
+          matchingRuleCount: 37,
+          totalWeaponRules: 64,
         },
       ],
       locked: true,
@@ -785,6 +1209,48 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
       masterworked: false,
       crafted: false,
       enhanced: true,
+      perkColumns: [
+        {
+          columnIndex: 1,
+          kind: 'barrel',
+          label: 'Barrel',
+          perks: [
+            { name: 'Polygonal Rifling', description: 'Increases stability.', column: 1, isActive: true },
+          ],
+        },
+        {
+          columnIndex: 2,
+          kind: 'magazine',
+          label: 'Magazine',
+          perks: [
+            { name: 'Alloy Magazine', description: 'Faster reloads when empty.', column: 2, isActive: true },
+          ],
+        },
+        {
+          columnIndex: 3,
+          kind: 'trait1',
+          label: 'Trait 1',
+          perks: [
+            { name: 'Eddy Current', description: 'Sprinting or Amplified boosts reload.', column: 3, isActive: true },
+          ],
+        },
+        {
+          columnIndex: 4,
+          kind: 'trait2',
+          label: 'Trait 2',
+          perks: [
+            { name: 'Jolting Feedback', description: 'Sustained hits apply Arc Jolt.', column: 4, isActive: true },
+          ],
+        },
+        {
+          columnIndex: 5,
+          kind: 'origin',
+          label: 'Origin',
+          perks: [
+            { name: 'Dark Ether Reaper', description: 'Creates Dark Ether bursts on defeat.', column: 5, isActive: true },
+          ],
+        },
+      ],
       column3Perks: [
         { name: 'Eddy Current', description: 'Sprinting or Amplified boosts reload.', column: 3, isActive: true },
       ],
@@ -811,6 +1277,50 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
       masterworked: false,
       crafted: false,
       enhanced: false,
+      perkColumns: [
+        {
+          columnIndex: 1,
+          kind: 'barrel',
+          label: 'Barrel',
+          perks: [
+            { name: 'Chambered Compensator', description: 'Increases stability and recoil control.', column: 1, isActive: true },
+            { name: 'Smallbore', description: 'Increases range and stability.', column: 1 },
+          ],
+        },
+        {
+          columnIndex: 2,
+          kind: 'magazine',
+          label: 'Magazine',
+          perks: [
+            { name: 'Liquid Coils', description: 'Slower charge, higher impact damage.', column: 2, isActive: true },
+            { name: 'Ionized Battery', description: 'Greatly increases magazine size.', column: 2 },
+          ],
+        },
+        {
+          columnIndex: 3,
+          kind: 'trait1',
+          label: 'Trait 1',
+          perks: [
+            { name: 'Field Prep', description: 'Extra reserves & crouch reload.', column: 3, isActive: true },
+          ],
+        },
+        {
+          columnIndex: 4,
+          kind: 'trait2',
+          label: 'Trait 2',
+          perks: [
+            { name: 'Snapshot Sights', description: 'Faster ADS speed.', column: 4, isActive: true },
+          ],
+        },
+        {
+          columnIndex: 5,
+          kind: 'origin',
+          label: 'Origin',
+          perks: [
+            { name: 'One Quiet Moment', description: 'Grants increased reload speed when out of combat.', column: 5, isActive: true },
+          ],
+        },
+      ],
       column3Perks: [
         { name: 'Field Prep', description: 'Extra reserves & crouch reload.', column: 3, isActive: true },
       ],

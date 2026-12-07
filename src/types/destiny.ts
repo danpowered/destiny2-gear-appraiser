@@ -66,12 +66,22 @@ export interface ArmorItem {
   isBaseline?: boolean;
 }
 
+export type WeaponColumnKind = 'barrel' | 'magazine' | 'trait1' | 'trait2' | 'origin' | 'stock';
+
 export interface WeaponPerk {
   hash?: string;
   name: string;
   description: string;
-  column: 3 | 4 | 5;
+  icon?: string;
+  column: 1 | 2 | 3 | 4 | 5;
   isActive?: boolean;
+}
+
+export interface WeaponPerkColumn {
+  columnIndex: 1 | 2 | 3 | 4 | 5;
+  kind: WeaponColumnKind;
+  label: string;
+  perks: WeaponPerk[];
 }
 
 export interface CommunityRollMatch {
@@ -80,6 +90,9 @@ export interface CommunityRollMatch {
   tags: string[];
   notes?: string;
   matchedPerks: string[];
+  wishlistSharePct?: number;
+  matchingRuleCount?: number;
+  totalWeaponRules?: number;
 }
 
 export interface WeaponItem {
@@ -97,6 +110,7 @@ export interface WeaponItem {
   masterworked: boolean;
   crafted: boolean;
   enhanced: boolean;
+  perkColumns?: WeaponPerkColumn[];
   column3Perks: WeaponPerk[];
   column4Perks: WeaponPerk[];
   allPerkHashes?: string[];
@@ -192,6 +206,22 @@ export type WeaponVerdict =
 
 export type WeaponVerdictCategory = 'keep' | 'shard' | 'review';
 
+export interface SelectableComboInsight {
+  col3Name: string;
+  col4Name: string;
+  barrelName?: string;
+  magName?: string;
+  originName?: string;
+  label: string;
+  role: 'PvE' | 'PvP' | 'PvE + PvP' | 'Buildcraft';
+  matchScope?: 'full_roll' | 'traits_only' | 'synergy_only';
+  communitySharePct?: number;
+  matchingRuleCount?: number;
+  totalWeaponRules?: number;
+  isWishlistMatch: boolean;
+  tags: string[];
+}
+
 export interface EvaluatedWeapon extends WeaponItem {
   verdict: WeaponVerdict;
   verdictCategory: WeaponVerdictCategory;
@@ -207,6 +237,7 @@ export interface EvaluatedWeapon extends WeaponItem {
   }>;
   bestComboLabel?: string;
   bestCommunityMatch?: CommunityRollMatch;
+  selectableCombos?: SelectableComboInsight[];
   roleTags: string[];
   coachHeadline: string;
   coachDetails: string[];

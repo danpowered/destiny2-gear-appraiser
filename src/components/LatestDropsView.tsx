@@ -159,8 +159,9 @@ export function LatestDropsView({
       .filter((w) => {
         if (!matchesLatestWindow(w)) return false;
         if (q) {
-          const perks = [...w.column3Perks, ...w.column4Perks].map((p) => p.name).join(' ');
-          const hay = `${w.name} ${w.weaponType} ${w.damageType} ${w.location} ${perks}`.toLowerCase();
+          const allCols = w.perkColumns?.flatMap((c) => c.perks) ?? [...w.column3Perks, ...w.column4Perks];
+          const perks = allCols.map((p) => p.name).join(' ');
+          const hay = `${w.name} ${w.weaponType} ${w.damageType} ${w.location} ${w.originTrait ?? ''} ${perks}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;

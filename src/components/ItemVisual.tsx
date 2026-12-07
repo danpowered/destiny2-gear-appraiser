@@ -152,6 +152,12 @@ function ArmorSlotGlyph({ slot }: { slot?: ArmorSlot }) {
   }
 }
 
+export function getTierDiamondColor(tier: number): string {
+  if (tier <= 2) return '#9CA3AF';
+  if (tier === 3) return '#C084FC';
+  return '#DFC463';
+}
+
 export function ItemVisual({
   icon,
   seasonIcon,
@@ -234,7 +240,7 @@ export function ItemVisual({
                 className="w-[9px] h-[9px] shrink-0 drop-shadow-[0_1px_1px_rgba(0,0,0,0.95)]"
                 aria-hidden="true"
               >
-                <polygon points="5,0.4 9.6,5 5,9.6 0.4,5" fill="#DFC463" />
+                <polygon points="5,0.4 9.6,5 5,9.6 0.4,5" fill={getTierDiamondColor(clampedTier)} />
               </svg>
             ))}
           </div>

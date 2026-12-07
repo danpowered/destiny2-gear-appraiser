@@ -301,34 +301,53 @@ export function matchWeaponsAgainstWishlist(
     const rules = wishlist.byItemHash[weapon.itemHash];
     if (!rules || rules.length === 0) continue;
 
+    const totalWeaponRules = rules.filter((r) => !r.isTrash).length;
+
     const allHashes = new Set<string>(weapon.allPerkHashes ?? []);
     const allNames = new Set<string>(weapon.allPerkNames ?? []);
-    const col3Hashes = new Set<string>();
-    const col3Names = new Set<string>();
-    const col4Hashes = new Set<string>();
-    const col4Names = new Set<string>();
+    const colHashes: Record<1 | 2 | 3 | 4 | 5, Set<string>> = {
+      1: new Set(),
+      2: new Set(),
+      3: new Set(),
+      4: new Set(),
+      5: new Set(),
+    };
+    const colNames: Record<1 | 2 | 3 | 4 | 5, Set<string>> = {
+      1: new Set(),
+      2: new Set(),
+      3: new Set(),
+      4: new Set(),
+      5: new Set(),
+    };
 
-    for (const p of weapon.column3Perks) {
+    const registerPerk = (col: 1 | 2 | 3 | 4 | 5, p: { hash?: string; name: string }) => {
       if (p.hash) {
         allHashes.add(p.hash);
-        col3Hashes.add(p.hash);
+        colHashes[col].add(p.hash);
       }
       const norm = normalizePerkName(p.name);
-      allNames.add(norm);
-      col3Names.add(norm);
-    }
-
-    for (const p of weapon.column4Perks) {
-      if (p.hash) {
-        allHashes.add(p.hash);
-        col4Hashes.add(p.hash);
+      if (norm) {
+        allNames.add(norm);
+        colNames[col].add(norm);
       }
-      const norm = normalizePerkName(p.name);
-      allNames.add(norm);
-      col4Names.add(norm);
-    }
+    };
 
-    const matches: CommunityRollMatch[] = [];
+    if (weapon.perkColumns && weapon.perkColumns.length > 0) {
+      for (const col of weapon.perkColumns) {
+        for (const p of col.perks) {
+          registerPerk(col.columnIndex, p);
+        }
+      }
+    }
+    for (const p of weapon.column3Perks) registerPerk(3, p);
+    for (const p of weapon.column4Perks) registerPerk(4, p);
+
+    // Track how many community rules support each matched trait pair on this weapon
+    const pairRuleCount = new Map<string, number>();
+    const candidateMatches: Array<{
+      pairKey: string;
+      match: CommunityRollMatch;
+    }> = [];
     const seenSignature = new Set<string>();
 
     for (const rule of rules) {
@@ -338,12 +357,18 @@ export function matchWeaponsAgainstWishlist(
           const sig = `exact::${meta?.tags.join(',')}::${meta?.notes ?? ''}`;
           if (!seenSignature.has(sig)) {
             seenSignature.add(sig);
-            matches.push({
-              source: wishlist.sourceName,
-              matchType: 'exact',
-              tags: meta?.tags ?? [],
-              notes: meta?.notes || undefined,
-              matchedPerks: [],
+            candidateMatches.push({
+              pairKey: '',
+              match: {
+                source: wishlist.sourceName,
+                matchType: 'exact',
+                tags: meta?.tags ?? [],
+                notes: meta?.notes || undefined,
+                matchedPerks: [],
+                matchingRuleCount: totalWeaponRules,
+                totalWeaponRules,
+                wishlistSharePct: totalWeaponRules > 0 ? 100 : undefined,
+              },
             });
           }
         }
@@ -351,9 +376,13 @@ export function matchWeaponsAgainstWishlist(
       }
 
       let matchedAllCount = 0;
-      let matchedCol3Count = 0;
-      let matchedCol4Count = 0;
-      const matchedTraitLabels: string[] = [];
+      const matchedByCol: Record<1 | 2 | 3 | 4 | 5, string[]> = {
+        1: [],
+        2: [],
+        3: [],
+        4: [],
+        5: [],
+      };
 
       for (const pid of rule.perkIds) {
         const pDef = manifest.items[pid];
@@ -363,32 +392,41 @@ export function matchWeaponsAgainstWishlist(
           matchedAllCount++;
         }
 
-        const inCol3 = col3Hashes.has(pid) || (normName !== '' && col3Names.has(normName));
-        const inCol4 = col4Hashes.has(pid) || (normName !== '' && col4Names.has(normName));
-        if (inCol3) {
-          matchedCol3Count++;
-          if (pDef?.name) matchedTraitLabels.push(pDef.name);
-        } else if (inCol4) {
-          matchedCol4Count++;
-          if (pDef?.name) matchedTraitLabels.push(pDef.name);
+        for (const colIdx of [1, 2, 3, 4, 5] as const) {
+          const inCol = colHashes[colIdx].has(pid) || (normName !== '' && colNames[colIdx].has(normName));
+          if (inCol && pDef?.name && !matchedByCol[colIdx].includes(pDef.name)) {
+            matchedByCol[colIdx].push(pDef.name);
+            break;
+          }
         }
       }
 
       const isFullMatch = matchedAllCount === rule.perkIds.length;
-      const isTraitsMatch = matchedCol3Count >= 1 && matchedCol4Count >= 1;
+      const isTraitsMatch = matchedByCol[3].length >= 1 && matchedByCol[4].length >= 1;
+      const matchedFullOrdered = [
+        ...matchedByCol[1],
+        ...matchedByCol[2],
+        ...matchedByCol[3],
+        ...matchedByCol[4],
+        ...matchedByCol[5],
+      ];
+      const matchedTraitLabels = [...matchedByCol[3], ...matchedByCol[4]];
 
       if (rule.isTrash) {
         if (isFullMatch) {
           const meta = wishlist.notesTable[rule.noteIdx];
-          const sig = `trash::${matchedTraitLabels.join('+')}::${meta?.notes ?? ''}`;
+          const sig = `trash::${matchedFullOrdered.join('+')}::${meta?.notes ?? ''}`;
           if (!seenSignature.has(sig)) {
             seenSignature.add(sig);
-            matches.push({
-              source: wishlist.sourceName,
-              matchType: 'trash',
-              tags: meta?.tags ?? [],
-              notes: meta?.notes || undefined,
-              matchedPerks: matchedTraitLabels,
+            candidateMatches.push({
+              pairKey: '',
+              match: {
+                source: wishlist.sourceName,
+                matchType: 'trash',
+                tags: meta?.tags ?? [],
+                notes: meta?.notes || undefined,
+                matchedPerks: matchedFullOrdered.length > 0 ? matchedFullOrdered : matchedTraitLabels,
+              },
             });
           }
         }
@@ -396,29 +434,62 @@ export function matchWeaponsAgainstWishlist(
       }
 
       if (isFullMatch || isTraitsMatch) {
+        const pairKey =
+          matchedByCol[3].length > 0 && matchedByCol[4].length > 0
+            ? `${normalizePerkName(matchedByCol[3][0])}|${normalizePerkName(matchedByCol[4][0])}`
+            : '';
+        if (pairKey) {
+          pairRuleCount.set(pairKey, (pairRuleCount.get(pairKey) ?? 0) + 1);
+        }
+
         const matchType: 'exact' | 'traits' = isFullMatch ? 'exact' : 'traits';
+        const matchedPerks = isFullMatch
+          ? matchedFullOrdered.length > 0
+            ? matchedFullOrdered
+            : matchedTraitLabels
+          : matchedTraitLabels;
         const meta = wishlist.notesTable[rule.noteIdx];
-        const sig = `${matchType}::${(meta?.tags ?? []).join(',')}::${matchedTraitLabels.join('+')}::${meta?.notes ?? ''}`;
+        const sig = `${matchType}::${matchedPerks.join('|')}::${(meta?.tags ?? []).join(',')}`;
         if (!seenSignature.has(sig)) {
           seenSignature.add(sig);
-          matches.push({
-            source: wishlist.sourceName,
-            matchType,
-            tags: meta?.tags ?? [],
-            notes: meta?.notes || undefined,
-            matchedPerks: matchedTraitLabels,
+          candidateMatches.push({
+            pairKey,
+            match: {
+              source: wishlist.sourceName,
+              matchType,
+              tags: meta?.tags ?? [],
+              notes: meta?.notes || undefined,
+              matchedPerks,
+            },
           });
         }
       }
     }
 
-    if (matches.length > 0) {
-      // Rank exact matches first, then trait-pair matches, then trash alerts
-      matches.sort((a, b) => {
-        const rank = { exact: 3, traits: 2, trash: 1 };
-        return rank[b.matchType] - rank[a.matchType];
+    if (candidateMatches.length > 0) {
+      const enriched = candidateMatches.map(({ pairKey, match }) => {
+        if (match.matchType === 'trash' || !pairKey || totalWeaponRules <= 0) {
+          return match;
+        }
+        const count = pairRuleCount.get(pairKey) ?? 1;
+        const pct = Math.max(1, Math.min(100, Math.round((count / totalWeaponRules) * 100)));
+        return {
+          ...match,
+          matchingRuleCount: count,
+          totalWeaponRules,
+          wishlistSharePct: pct,
+        };
       });
-      weapon.communityMatches = matches.slice(0, 5);
+
+      // Rank exact full-roll matches first, then higher wishlist share %, then trait matches
+      enriched.sort((a, b) => {
+        const rank = { exact: 3, traits: 2, trash: 1 };
+        if (rank[b.matchType] !== rank[a.matchType]) {
+          return rank[b.matchType] - rank[a.matchType];
+        }
+        return (b.wishlistSharePct ?? 0) - (a.wishlistSharePct ?? 0);
+      });
+      weapon.communityMatches = enriched.slice(0, 16);
     }
   }
 }
