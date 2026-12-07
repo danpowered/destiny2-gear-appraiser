@@ -60,7 +60,7 @@ export function HelpModal({ open, onClose, onJumpToSection }: HelpModalProps) {
               Keep what builds power. Dismantle every duplicate with confidence.
             </h3>
             <p>
-              Connect your live Bungie.net account or explore the pre-loaded Demo Sandbox to spot Legacy 2.0 leftovers, Tier 5 stat winners, protected set-bonus anchors, and multi-perk weapon rolls in plain English.
+              Connect your live Bungie.net account or explore the pre-loaded Demo Sandbox to spot dominated duplicates, Tier 5 stat winners, protected set-bonus anchors, and multi-perk weapon rolls in plain English.
             </p>
           </div>
 
@@ -101,7 +101,7 @@ export function HelpModal({ open, onClose, onJumpToSection }: HelpModalProps) {
                 <span>DIM Cleanup Workflow</span>
               </div>
               <p className="text-slate-400">
-                Click <strong className="text-slate-200">Bulk Unlock Trash for DIM</strong> to unlock dominated, near-duplicate, and Legacy 2.0 gear while keeping winners locked. Then search <code className="font-mono text-sky-300">is:unlocked</code> in DIM to dismantle safely.
+                Click <strong className="text-slate-200">Unlock Trash</strong> to unlock dominated, near-duplicate, and superseded Safe-to-Dismantle gear while keeping winners and usable rolls locked. Then search <code className="font-mono text-sky-300">is:unlocked</code> in DIM to dismantle safely.
               </p>
             </div>
           </div>

@@ -14,6 +14,7 @@ import {
 import {
   ARCHETYPE_INFO,
   DEFAULT_ARMOR_CLEANUP_OPTIONS,
+  itemMatchesTargetArchetypes,
 } from '../engine/armorEvaluator.ts';
 import { DEFAULT_WEAPON_CLEANUP_OPTIONS } from '../engine/weaponEvaluator.ts';
 import type {
@@ -114,7 +115,7 @@ export function InventoryCleanupView({
         if (
           armorOptions.targetArchetypes.length > 0 &&
           !armorOptions.shardNonTargetArchetypes &&
-          !armorOptions.targetArchetypes.includes(item.archetype)
+          !itemMatchesTargetArchetypes(item, armorOptions.targetArchetypes)
         ) {
           return false;
         }
@@ -152,7 +153,7 @@ export function InventoryCleanupView({
   const lockedTrashItems = useMemo(() => {
     return [
       ...evaluatedArmor
-        .filter((a) => a.verdictCategory !== 'keep' && a.locked)
+        .filter((a) => a.verdictCategory === 'shard' && a.locked)
         .map((a) => ({
           kind: 'armor' as const,
           instanceId: a.instanceId,
@@ -748,7 +749,7 @@ export function InventoryCleanupView({
               Unlock {lockedTrashItems.length} Safe-to-Shard Items?
             </h3>
             <p className="text-xs text-slate-300 leading-relaxed max-w-2xl">
-              Unlocks dominated, near-duplicate, below-threshold, and Legacy 2.0 items while keeping winners locked. Search{' '}
+              Unlocks dominated, near-duplicate, and off-target Safe-to-Dismantle items while keeping Keep and Needs Review gear locked. Search{' '}
               <code className="font-mono text-sky-300 bg-[#0B0E14] px-1.5 py-0.5 rounded">is:unlocked</code>{' '}
               in DIM to dismantle safely.
             </p>

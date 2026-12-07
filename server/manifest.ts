@@ -18,6 +18,7 @@ export interface CompactItemDef {
   defaultDamageType?: number;
   ammoType?: number;
   plugCategoryIdentifier?: string;
+  investmentStats?: Array<{ statTypeHash: number; value: number }>;
   socketCategories?: Array<{
     socketCategoryHash: number;
     socketIndexes: number[];
@@ -59,7 +60,7 @@ export interface ManifestBundle {
   itemSets: Record<string, CompactItemSetDef>;
 }
 
-const MANIFEST_SCHEMA_VERSION = 2;
+const MANIFEST_SCHEMA_VERSION = 3;
 const CACHE_DIR = '/tmp/vanguard-vault-manifest';
 const CACHE_FILE = path.join(CACHE_DIR, 'manifest-bundle.json');
 const BUNGIE_BASE = 'https://www.bungie.net';
@@ -121,6 +122,16 @@ async function streamCompactInventoryItems(url: string): Promise<Record<string, 
       const isPlug = Boolean(def.plug?.plugCategoryIdentifier);
       if (itemType !== 2 && itemType !== 3 && !isPlug) return;
 
+      const plugCatId: string | undefined = def.plug?.plugCategoryIdentifier;
+      const lowerPlugCat = (plugCatId ?? '').toLowerCase();
+      const shouldKeepModStats =
+        isPlug &&
+        (lowerPlugCat.includes('enhancements.v2_general') ||
+          lowerPlugCat.includes('enhancements.artifice') ||
+          lowerPlugCat.includes('tuning')) &&
+        Array.isArray(def.investmentStats) &&
+        def.investmentStats.length > 0;
+
       items[key] = {
         hash: key,
         name: def.displayProperties?.name ?? 'Unknown Item',
@@ -139,7 +150,12 @@ async function streamCompactInventoryItems(url: string): Promise<Record<string, 
         equipableItemSetHash: def.equipableItemSetHash,
         defaultDamageType: def.defaultDamageType,
         ammoType: def.equippingBlock?.ammoType,
-        plugCategoryIdentifier: def.plug?.plugCategoryIdentifier,
+        plugCategoryIdentifier: plugCatId,
+        investmentStats: shouldKeepModStats
+          ? def.investmentStats
+              .filter((st: any) => typeof st?.statTypeHash === 'number' && typeof st?.value === 'number' && st.value !== 0)
+              .map((st: any) => ({ statTypeHash: st.statTypeHash, value: st.value }))
+          : undefined,
         socketCategories: def.sockets?.socketCategories?.map((sc: any) => ({
           socketCategoryHash: sc.socketCategoryHash,
           socketIndexes: sc.socketIndexes ?? [],

@@ -18,6 +18,7 @@ export async function resolveItemSnapshotTimestamps(
   instanceIds: string[]
 ): Promise<{
   hasSnapshotHistory: boolean;
+  baselineAt: string;
   metaByInstance: Map<string, { lootedAt: string; isBaseline: boolean }>;
 }> {
   const safeId = membershipId.replace(/[^a-zA-Z0-9_-]/g, '');
@@ -68,6 +69,7 @@ export async function resolveItemSnapshotTimestamps(
 
   return {
     hasSnapshotHistory: !isFirstSync,
+    baselineAt: nextSnapshot.baselineAt,
     metaByInstance,
   };
 }

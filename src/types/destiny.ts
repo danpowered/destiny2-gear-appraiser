@@ -135,10 +135,9 @@ export type ArmorVerdict =
   | 'Almost Same — Safe to Shard'
   | 'Below Threshold — Safe to Shard'
   | 'Off-Target Stats — Safe to Shard'
-  | 'Off-Archetype — Safe to Shard'
-  | 'Legacy 2.0 — Safe to Shard';
+  | 'Off-Archetype — Safe to Shard';
 
-export type ArmorVerdictCategory = 'keep' | 'review' | 'shard' | 'legacy';
+export type ArmorVerdictCategory = 'keep' | 'review' | 'shard';
 
 export interface ArmorCleanupOptions {
   statTolerance: number;
@@ -271,4 +270,5 @@ export interface GuardianProfile {
   fetchedAt: string;
   lastSession?: PlaySessionInfo;
   hasSnapshotHistory?: boolean;
+  snapshotBaselineAt?: string;
 }

@@ -3,7 +3,6 @@ import {
   CheckCircle2,
   HelpCircle,
   Lock,
-  ShieldAlert,
   ShieldCheck,
   Swords,
   Trash2,
@@ -192,7 +191,6 @@ export function GearDecisionBoard({
     const keep = armor.filter((a) => a.verdictCategory === 'keep');
     const review = armor.filter((a) => a.verdictCategory === 'review');
     const shard = armor.filter((a) => a.verdictCategory === 'shard');
-    const legacy = armor.filter((a) => a.verdictCategory === 'legacy');
     return [
       {
         id: 'keep',
@@ -226,17 +224,6 @@ export function GearDecisionBoard({
         locations: groupByLocation(shard),
         unlockedCount: shard.filter((i) => !i.locked).length,
         lockedCount: shard.filter((i) => i.locked).length,
-      },
-      {
-        id: 'legacy',
-        title: 'Legacy 2.0 — Safe to Shard',
-        accent: 'text-amber-400',
-        border: 'border-amber-500/25',
-        icon: ShieldAlert,
-        items: legacy,
-        locations: groupByLocation(legacy),
-        unlockedCount: legacy.filter((i) => !i.locked).length,
-        lockedCount: legacy.filter((i) => i.locked).length,
       },
     ].filter((g) => g.items.length > 0);
   }, [armor]);

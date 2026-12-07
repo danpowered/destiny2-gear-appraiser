@@ -223,9 +223,12 @@ export function ItemVisual({
         />
       )}
 
-      {/* Left Translucent Strip: Fallback Season Badge (when no Bungie watermark) + Tier Diamonds (below) */}
+      {/* Left Translucent Strip Background (behind season watermark so it never dims the origin crest) */}
+      <div className="absolute inset-y-0 left-0 w-[24px] z-0 bg-black/45 pointer-events-none" />
+
+      {/* Left Foreground Column: Fallback Season Badge + Tier Diamonds (above watermark gradient) */}
       <div
-        className={`absolute inset-y-0 left-0 w-[24px] bg-black/45 flex flex-col items-center pointer-events-none ${
+        className={`absolute inset-y-0 left-0 w-[24px] z-[2] flex flex-col items-center pointer-events-none ${
           seasonIcon && !seasonFailed ? 'pt-[26px]' : 'pt-[4px]'
         }`}
       >
@@ -250,7 +253,7 @@ export function ItemVisual({
       {/* Top-Right: Power Level */}
       {typeof power === 'number' && power > 0 && (
         <span
-          className={`absolute top-[3px] right-[5px] font-sans font-bold leading-none text-white tabular-nums drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] pointer-events-none ${
+          className={`absolute top-[3px] right-[5px] z-[2] font-sans font-bold leading-none text-white tabular-nums drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] pointer-events-none ${
             power >= 1000 ? 'text-[14px]' : 'text-[17px]'
           }`}
         >
@@ -260,7 +263,7 @@ export function ItemVisual({
 
       {/* Middle-Right (Weapons): Damage Element Icon */}
       {kind === 'weapon' && damageType && (
-        <div className="absolute top-[25px] right-[5px] pointer-events-none">
+        <div className="absolute top-[25px] right-[5px] z-[2] pointer-events-none">
           <DestinyElementGlyph type={damageType} />
         </div>
       )}

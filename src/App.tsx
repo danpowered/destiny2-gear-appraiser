@@ -40,6 +40,102 @@ interface SessionStatus {
   callbackUrl: string;
 }
 
+interface StoredSnapshotCache {
+  baselineAt: string;
+  items: Record<string, { firstSeenAt: string; isBaseline: boolean }>;
+}
+
+function reconcileClientSnapshots(profile: GuardianProfile): GuardianProfile {
+  if (profile.source !== 'live' || !profile.membershipId) return profile;
+
+  const storageKey = `d2ga_snapshots_v1_${profile.membershipId}`;
+  let stored: StoredSnapshotCache | null = null;
+  try {
+    const raw = localStorage.getItem(storageKey);
+    if (raw) {
+      const parsed = JSON.parse(raw) as StoredSnapshotCache;
+      if (parsed && parsed.items && typeof parsed.items === 'object' && parsed.baselineAt) {
+        stored = parsed;
+      }
+    }
+  } catch {
+    stored = null;
+  }
+
+  const serverBaseline = profile.snapshotBaselineAt ?? profile.fetchedAt;
+  const effectiveBaseline =
+    stored && Date.parse(stored.baselineAt) < Date.parse(serverBaseline)
+      ? stored.baselineAt
+      : serverBaseline;
+
+  const nextStoredItems: Record<string, { firstSeenAt: string; isBaseline: boolean }> = {};
+  const hasPriorHistory = Boolean(stored) || Boolean(profile.hasSnapshotHistory);
+
+  const mergeMeta = <T extends { instanceId: string; lootedAt?: string; isBaseline?: boolean }>(
+    item: T
+  ): T => {
+    const serverObserved = item.lootedAt && item.isBaseline === false;
+    if (serverObserved) {
+      nextStoredItems[item.instanceId] = {
+        firstSeenAt: item.lootedAt!,
+        isBaseline: false,
+      };
+      return item;
+    }
+
+    const prev = stored?.items[item.instanceId];
+    if (prev) {
+      nextStoredItems[item.instanceId] = prev;
+      return {
+        ...item,
+        lootedAt: prev.firstSeenAt,
+        isBaseline: prev.isBaseline,
+      };
+    }
+
+    // Never seen before on this browser, yet we already had a prior snapshot -> newly looted drop
+    if (stored) {
+      nextStoredItems[item.instanceId] = {
+        firstSeenAt: profile.fetchedAt,
+        isBaseline: false,
+      };
+      return {
+        ...item,
+        lootedAt: profile.fetchedAt,
+        isBaseline: false,
+      };
+    }
+
+    const firstSeenAt = item.lootedAt ?? profile.fetchedAt;
+    const isBaseline = item.isBaseline ?? true;
+    nextStoredItems[item.instanceId] = { firstSeenAt, isBaseline };
+    return { ...item, lootedAt: firstSeenAt, isBaseline };
+  };
+
+  const armor = profile.armor.map(mergeMeta);
+  const weapons = profile.weapons.map(mergeMeta);
+
+  try {
+    localStorage.setItem(
+      storageKey,
+      JSON.stringify({
+        baselineAt: effectiveBaseline,
+        items: nextStoredItems,
+      } satisfies StoredSnapshotCache)
+    );
+  } catch {
+    // Ignore storage quota errors
+  }
+
+  return {
+    ...profile,
+    armor,
+    weapons,
+    hasSnapshotHistory: hasPriorHistory,
+    snapshotBaselineAt: effectiveBaseline,
+  };
+}
+
 export default function App() {
   const [vaultSource, setVaultSource] = useState<'demo' | 'live'>('demo');
   const [demoProfile, setDemoProfile] = useState<GuardianProfile>(DEMO_VAULT_PROFILE);
@@ -154,7 +250,8 @@ export default function App() {
         const body = await res.json().catch(() => ({}));
         throw new Error(body.error || `Failed to load Bungie profile (${res.status})`);
       }
-      const profile = (await res.json()) as GuardianProfile;
+      const rawProfile = (await res.json()) as GuardianProfile;
+      const profile = reconcileClientSnapshots(rawProfile);
       setLiveProfile(profile);
       setVaultSource('live');
     } catch (err) {
@@ -319,7 +416,8 @@ export default function App() {
     const recent = all.filter((i) => {
       if (i.locked) return false;
       if (i.location === 'Postmaster') return true;
-      if (i.lootedAt && !i.isBaseline && Date.parse(i.lootedAt) >= sessionStartMs) return true;
+      if (i.lootedAt && !i.isBaseline) return Date.parse(i.lootedAt) >= sessionStartMs;
+      if (i.isBaseline && i.location === 'Inventory') return true;
       return false;
     }).length;
     return { postmaster, recent };
@@ -851,6 +949,7 @@ export default function App() {
               evaluatedWeapons={latestEvaluatedWeapons}
               lastSession={activeProfile.lastSession}
               hasSnapshotHistory={activeProfile.hasSnapshotHistory}
+              snapshotBaselineAt={activeProfile.snapshotBaselineAt}
               vaultSource={vaultSource}
               assumeMasterworked={assumeMasterworked}
               onAssumeMasterworkedChange={setAssumeMasterworked}

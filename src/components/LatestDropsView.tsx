@@ -19,6 +19,7 @@ interface LatestDropsViewProps {
   evaluatedWeapons: EvaluatedWeapon[];
   lastSession?: PlaySessionInfo;
   hasSnapshotHistory?: boolean;
+  snapshotBaselineAt?: string;
   vaultSource: 'demo' | 'live';
   assumeMasterworked: boolean;
   onAssumeMasterworkedChange: (next: boolean) => void;
@@ -74,6 +75,7 @@ export function LatestDropsView({
   evaluatedWeapons,
   lastSession,
   hasSnapshotHistory = true,
+  snapshotBaselineAt,
   vaultSource,
   assumeMasterworked,
   onAssumeMasterworkedChange,
@@ -89,6 +91,7 @@ export function LatestDropsView({
 }: LatestDropsViewProps) {
   const [timeSpan, setTimeSpan] = useState<TimeSpanPreset>('session');
   const [includeLockedInventory, setIncludeLockedInventory] = useState<boolean>(false);
+  const [includePreSyncVault, setIncludePreSyncVault] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState('');
 
   const postmasterCount = useMemo(() => {
@@ -124,6 +127,20 @@ export function LatestDropsView({
     }
   }, [timeSpan, lastSession?.startedAt]);
 
+  const baselineMs = snapshotBaselineAt ? Date.parse(snapshotBaselineAt) : Number.NaN;
+  const snapshotCoversWindow =
+    vaultSource === 'demo' ||
+    timeSpan === 'postmaster_only' ||
+    (hasSnapshotHistory && Number.isFinite(baselineMs) && baselineMs <= cutoffMs);
+
+  const preSyncVaultCount = useMemo(() => {
+    const countMatching = (items: Array<{ location: string; locked: boolean; isBaseline?: boolean }>) =>
+      items.filter(
+        (i) => i.location === 'Vault' && Boolean(i.isBaseline) && (includeLockedInventory || !i.locked)
+      ).length;
+    return countMatching(evaluatedArmor) + countMatching(evaluatedWeapons);
+  }, [evaluatedArmor, evaluatedWeapons, includeLockedInventory]);
+
   const matchesLatestWindow = (item: {
     location: string;
     locked: boolean;
@@ -140,13 +157,17 @@ export function LatestDropsView({
     // Observed timestamp inside selected window (from Play Session / snapshot history / demo)
     if (item.lootedAt && !item.isBaseline) {
       const ts = Date.parse(item.lootedAt);
-      if (Number.isFinite(ts) && ts >= cutoffMs) {
-        return true;
-      }
+      return Number.isFinite(ts) && ts >= cutoffMs;
     }
 
-    // When "Include locked inventory" is enabled, also surface locked character inventory items
-    if (includeLockedInventory && item.location === 'Inventory' && item.locked) {
+    // Pre-sync items lack Bungie acquisition timestamps:
+    // Character Inventory items are un-vaulted drops right on the Guardian, so always include them
+    if (item.isBaseline && item.location === 'Inventory') {
+      return true;
+    }
+
+    // Optionally surface pre-sync Vault items (sorted newest-first by Bungie instanceId)
+    if (includePreSyncVault && item.isBaseline && item.location === 'Vault') {
       return true;
     }
 
@@ -171,7 +192,7 @@ export function LatestDropsView({
         if (locDiff !== 0) return locDiff;
         return compareRecency(a, b);
       });
-  }, [evaluatedWeapons, cutoffMs, timeSpan, includeLockedInventory, searchQuery]);
+  }, [evaluatedWeapons, cutoffMs, timeSpan, includeLockedInventory, includePreSyncVault, searchQuery]);
 
   const scopedArmor = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -189,7 +210,7 @@ export function LatestDropsView({
         if (locDiff !== 0) return locDiff;
         return compareRecency(a, b);
       });
-  }, [evaluatedArmor, cutoffMs, timeSpan, includeLockedInventory, searchQuery]);
+  }, [evaluatedArmor, cutoffMs, timeSpan, includeLockedInventory, includePreSyncVault, searchQuery]);
 
   const activeWindowSummary = useMemo(() => {
     if (timeSpan === 'postmaster_only') {
@@ -312,12 +333,35 @@ export function LatestDropsView({
         </div>
 
         {/* Active Session & Time-Window Info Row */}
-        <div className="pt-2 border-t border-white/[0.06] flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
-          <span className="text-sky-300 font-medium">{activeWindowSummary}</span>
-          {vaultSource === 'live' && !hasSnapshotHistory && (
-            <span className="text-amber-300/90">
-              · First sync baseline recorded; new drops from future syncs are timestamped automatically.
-            </span>
+        <div className="pt-2 border-t border-white/[0.06] flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sky-300 font-medium">{activeWindowSummary}</span>
+            {vaultSource === 'live' && timeSpan !== 'postmaster_only' && !snapshotCoversWindow && (
+              <span className="text-amber-300/90">
+                · Drop tracking started{' '}
+                {Number.isFinite(baselineMs) && snapshotBaselineAt
+                  ? formatRelativeTime(snapshotBaselineAt)
+                  : 'this sync'}{' '}
+                (Bungie API does not expose acquisition dates for older Vault gear). Showing Postmaster &amp; Character Inventory.
+              </span>
+            )}
+          </div>
+          {vaultSource === 'live' && timeSpan !== 'postmaster_only' && !snapshotCoversWindow && preSyncVaultCount > 0 && (
+            <button
+              type="button"
+              aria-pressed={includePreSyncVault}
+              onClick={() => setIncludePreSyncVault((v) => !v)}
+              title="Include pre-sync Vault items sorted newest-first by Bungie item ID"
+              className={`px-2 py-0.5 rounded border text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                includePreSyncVault
+                  ? 'bg-amber-500/20 border-amber-400/50 text-amber-200'
+                  : 'bg-[#0B0E14] border-white/15 text-slate-300 hover:text-white hover:border-white/30'
+              }`}
+            >
+              {includePreSyncVault
+                ? `Hiding pre-sync Vault`
+                : `Include ${includeLockedInventory ? '' : 'unlocked '}Vault (${preSyncVaultCount})`}
+            </button>
           )}
         </div>
       </div>

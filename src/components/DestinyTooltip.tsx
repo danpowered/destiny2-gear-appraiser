@@ -4,7 +4,6 @@ import {
   CheckCircle2,
   HelpCircle,
   Lock,
-  ShieldAlert,
   Sparkles,
   Swords,
   ThumbsUp,
@@ -115,21 +114,16 @@ function ArmorTooltipCard({
 }) {
   const isKeep = item.verdictCategory === 'keep';
   const isReview = item.verdictCategory === 'review';
-  const isLegacy = item.verdictCategory === 'legacy';
   const verdictColor = isKeep
     ? 'text-emerald-400'
     : isReview
       ? 'text-sky-400'
-      : isLegacy
-        ? 'text-amber-400'
-        : 'text-rose-400';
+      : 'text-rose-400';
   const VerdictIcon = isKeep
     ? CheckCircle2
     : isReview
       ? HelpCircle
-      : isLegacy
-        ? ShieldAlert
-        : Trash2;
+      : Trash2;
 
   const isExotic = item.tierType === 'Exotic';
   const headerBg = isExotic

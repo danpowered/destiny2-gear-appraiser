@@ -168,11 +168,51 @@ function projectMasterworkedStats(item: ArmorItem): ArmorStats {
   return s;
 }
 
+function getTopTwoStats(stats: ArmorStats): [ArmorStatKey, ArmorStatKey] {
+  const ranked = [...STAT_KEYS]
+    .map(({ key }) => ({ key, val: stats[key] }))
+    .sort((a, b) => b.val - a.val);
+  return [ranked[0].key, ranked[1].key];
+}
+
+function getEffectiveFocusKeys(
+  item: ArmorItem,
+  matches: MatchedStatTarget[]
+): Set<ArmorStatKey> {
+  if (matches.length > 0) {
+    return new Set<ArmorStatKey>(matches[0].stats);
+  }
+  if (item.isArmor3 && item.archetype !== 'Legacy' && item.archetype !== 'Balanced') {
+    const info = ARCHETYPE_INFO[item.archetype];
+    return new Set<ArmorStatKey>([info.primary, info.secondary]);
+  }
+  return new Set<ArmorStatKey>(getTopTwoStats(item.stats));
+}
+
+export function itemMatchesTargetArchetypes(
+  item: Pick<ArmorItem, 'isArmor3' | 'archetype' | 'stats'>,
+  targetArchetypes: ArmorArchetype[]
+): boolean {
+  if (targetArchetypes.length === 0) return true;
+  if (targetArchetypes.includes(item.archetype)) return true;
+  if (!item.isArmor3 || item.archetype === 'Legacy' || item.archetype === 'Balanced') {
+    const [top1, top2] = getTopTwoStats(item.stats);
+    return targetArchetypes.some((arch) => {
+      const info = ARCHETYPE_INFO[arch];
+      return (
+        (info.primary === top1 && info.secondary === top2) ||
+        (info.primary === top2 && info.secondary === top1)
+      );
+    });
+  }
+  return false;
+}
+
 function matchArmorToTargets(
   item: ArmorItem,
   enabledTargets: ArmorStatTarget[]
 ): MatchedStatTarget[] {
-  if (!item.isArmor3 || item.armorTier === 0 || enabledTargets.length === 0) {
+  if (enabledTargets.length === 0) {
     return [];
   }
 
@@ -209,11 +249,9 @@ function computeArmorScore(
   item: ArmorItem,
   matchedTargets: MatchedStatTarget[]
 ): number {
-  if (!item.isArmor3 || item.armorTier === 0) {
-    return item.stats.total * 0.4;
-  }
-
-  const tierWeight = item.armorTier * 14 + (item.hasTuningSlot ? 8 : 0);
+  const tierWeight = item.isArmor3 && item.armorTier > 0
+    ? item.armorTier * 14 + (item.hasTuningSlot ? 8 : 0)
+    : 0;
   if (matchedTargets.length > 0) {
     const bestMatch = matchedTargets[0];
     return bestMatch.targetSum * 1.6 + item.stats.total * 0.45 + bestMatch.overlapCount * 8 + tierWeight;
@@ -336,13 +374,14 @@ function isDominatedWithThreshold(
 
   // 2. Higher-tier replacement with the same or close stat target
   if (better.armorTier > candidate.armorTier) {
-    const targetKeys = new Set<ArmorStatKey>(
-      candidateMatches.length > 0
-        ? candidateMatches[0].stats
-        : [ARCHETYPE_INFO[candidate.archetype].primary, ARCHETYPE_INFO[candidate.archetype].secondary]
-    );
+    const targetKeys = getEffectiveFocusKeys(candidate, candidateMatches);
+    const isCandidateLegacy = !candidate.isArmor3 || candidate.armorTier === 0;
     const sameFocusOrTarget =
-      candidateMatches.length > 0 || better.archetype === candidate.archetype;
+      candidateMatches.length > 0 ||
+      (candidate.archetype !== 'Balanced' &&
+        candidate.archetype !== 'Legacy' &&
+        better.archetype === candidate.archetype) ||
+      isCandidateLegacy;
 
     if (sameFocusOrTarget) {
       const targetSumBetter = Array.from(targetKeys).reduce((s, k) => s + better.stats[k], 0);
@@ -351,17 +390,20 @@ function isDominatedWithThreshold(
       const noMajorFocusDrop = Array.from(targetKeys).every(
         (k) => better.stats[k] >= candidate.stats[k] - slack
       );
-      if (targetSumBetter >= targetSumCandidate && noMajorFocusDrop) {
+      const totalDelta = better.stats.total - candidate.stats.total;
+      if (targetSumBetter >= targetSumCandidate && noMajorFocusDrop && totalDelta >= -slack) {
+        const allStatsClose = STAT_KEYS.every(
+          ({ key }) => better.stats[key] >= candidate.stats[key] - statTolerance
+        );
         const gains = diffs
           .filter((d) => d.delta > 0)
           .sort((a, b) => b.delta - a.delta)
           .slice(0, 2)
           .map((d) => `+${d.delta} ${d.label}`);
-        const totalDelta = better.stats.total - candidate.stats.total;
         const totalNote = totalDelta >= 0 ? `+${totalDelta} Total` : `${totalDelta} Total`;
         return {
           dominated: true,
-          isNearDuplicate: true,
+          isNearDuplicate: allStatsClose,
           diffSummary: gains.length > 0 ? [...gains, totalNote].join(', ') : totalNote,
         };
       }
@@ -373,11 +415,7 @@ function isDominatedWithThreshold(
     return { dominated: false, isNearDuplicate: false, diffSummary: '' };
   }
 
-  const focusKeys = new Set<ArmorStatKey>(
-    candidateMatches.length > 0
-      ? candidateMatches[0].stats
-      : [ARCHETYPE_INFO[candidate.archetype].primary, ARCHETYPE_INFO[candidate.archetype].secondary]
-  );
+  const focusKeys = getEffectiveFocusKeys(candidate, candidateMatches);
   const focusSlack = Math.floor(statTolerance / 2);
   const totalDelta = better.stats.total - candidate.stats.total;
 
@@ -479,26 +517,29 @@ export function evaluateArmorVault(
     matchesById.set(item.instanceId, matchArmorToTargets(item, enabledTargets));
   }
 
-  // Build peer groups either by Class+Slot+Set or Class+Slot (when compareAcrossSets is enabled)
+  // Build peer groups: Class+Slot (always tracked for cross-set & Legacy 2.0 comparison) and Class+Slot+Set
   const setGroups = new Map<string, ArmorItem[]>();
+  const slotGroups = new Map<string, ArmorItem[]>();
   const compareGroups = new Map<string, ArmorItem[]>();
 
   for (const item of eligible) {
-    if (!item.isArmor3 || item.armorTier === 0) continue;
-    const setKey = `${item.guardianClass}::${item.slot}::${item.setName.toLowerCase()}`;
+    const slotKey = `${item.guardianClass}::${item.slot}`;
+    const slotList = slotGroups.get(slotKey) ?? [];
+    slotList.push(item);
+    slotGroups.set(slotKey, slotList);
+
+    const setKey = `${slotKey}::${item.setName.toLowerCase()}`;
     const setList = setGroups.get(setKey) ?? [];
     setList.push(item);
     setGroups.set(setKey, setList);
 
-    const cmpKey = options.compareAcrossSets
-      ? `${item.guardianClass}::${item.slot}`
-      : setKey;
+    const cmpKey = options.compareAcrossSets ? slotKey : setKey;
     const cmpList = compareGroups.get(cmpKey) ?? [];
     cmpList.push(item);
     compareGroups.set(cmpKey, cmpList);
   }
 
-  // Pass 1: find best dominator for every Armor 3.0 piece & record what winners replace
+  // Pass 1: find best dominator for every armor piece (including Legacy 2.0) & record what winners replace
   const dominatorByInstance = new Map<
     string,
     { item: ArmorItem; diffSummary: string; isNearDuplicate: boolean }
@@ -509,11 +550,12 @@ export function evaluateArmorVault(
   >();
 
   for (const item of eligible) {
-    if (!item.isArmor3 || item.armorTier === 0) continue;
-    const cmpKey = options.compareAcrossSets
-      ? `${item.guardianClass}::${item.slot}`
-      : `${item.guardianClass}::${item.slot}::${item.setName.toLowerCase()}`;
-    const peers = compareGroups.get(cmpKey) ?? [item];
+    const slotKey = `${item.guardianClass}::${item.slot}`;
+    const isLegacyItem = !item.isArmor3 || item.armorTier === 0;
+    // Legacy 2.0 has no set bonus, so always compare it against the full Class+Slot pool (both Legacy 2.0 and Armor 3.0 upgrades)
+    const peers = isLegacyItem
+      ? (slotGroups.get(slotKey) ?? [item])
+      : (compareGroups.get(options.compareAcrossSets ? slotKey : `${slotKey}::${item.setName.toLowerCase()}`) ?? [item]);
     const itemMatches = matchesById.get(item.instanceId) ?? [];
 
     let bestDominator: { item: ArmorItem; diffSummary: string; isNearDuplicate: boolean } | null = null;
@@ -567,32 +609,8 @@ export function evaluateArmorVault(
     const score = computeArmorScore(item, matchedTargets);
     const thresholdInsights = buildThresholdInsights(item);
     const replacesItems = replacesMap.get(item.instanceId);
-
-    // 1. Legacy Armor 2.0 check
-    if (!item.isArmor3 || item.armorTier === 0) {
-      const topStat = STAT_KEYS.reduce((best, cur) =>
-        item.stats[cur.key] > item.stats[best.key] ? cur : best
-      );
-      const hasNicheSpike = item.stats[topStat.key] >= 28 || item.stats.total >= 67;
-      const coachDetails = [
-        'Pre-Armor 3.0 gear uses old stat buckets and cannot trigger Armor 3.0 2-piece or 4-piece set bonuses.',
-        hasNicheSpike
-          ? `Holds a niche ${item.stats[topStat.key]} ${topStat.label} spike (${item.stats.total} total) — keep only if needed for a specific legacy build until a Tier 4/5 piece drops.`
-          : 'No Armor 3.0 Tuning Slot or set synergy; safe to dismantle for vault space and enhancement materials.',
-      ];
-
-      return {
-        ...item,
-        rawStats,
-        verdict: 'Legacy 2.0 — Safe to Shard',
-        verdictCategory: 'legacy',
-        coachHeadline: 'Legacy 2.0 — Safe to Shard (unless holding a niche stat spike)',
-        coachDetails,
-        thresholdInsights,
-        cleanupReasons: ['Legacy Armor 2.0 piece without Armor 3.0 set bonuses or Tuning Slot'],
-        score,
-      };
-    }
+    const isLegacyPiece = !item.isArmor3 || item.armorTier === 0;
+    const tierBadgeLabel = isLegacyPiece ? 'Legacy 2.0' : `Tier ${item.armorTier}`;
 
     const pveHealthWarning: string | undefined = undefined;
 
@@ -643,12 +661,13 @@ export function evaluateArmorVault(
         };
       }
 
+      const domTierLabel = !dom.isArmor3 || dom.armorTier === 0 ? 'Legacy 2.0' : `Tier ${dom.armorTier}`;
       const higherTierNote =
         dom.armorTier > item.armorTier
-          ? `Higher-tier Tier ${dom.armorTier} ${dom.name} (${dom.location}) covers the same stats`
+          ? `Higher-tier ${domTierLabel} ${dom.name} (${dom.location}) covers the same stats`
           : bestDominator.isNearDuplicate
-            ? `Almost the same as Tier ${dom.armorTier} ${dom.name} (${dom.location})`
-            : `Strictly beaten by Tier ${dom.armorTier} ${dom.name} (${dom.location})`;
+            ? `Almost the same as ${domTierLabel} ${dom.name} (${dom.location})`
+            : `Strictly beaten by ${domTierLabel} ${dom.name} (${dom.location})`;
 
       return {
         ...item,
@@ -668,9 +687,11 @@ export function evaluateArmorVault(
         coachHeadline: `${higherTierNote} (${bestDominator.diffSummary})`,
         coachDetails: [
           ...(targetSummaryLine ? [targetSummaryLine] : []),
-          options.compareAcrossSets
-            ? `Outclassed in your ${item.guardianClass} ${item.slot} pool (cross-set comparison active).`
-            : `Outclassed within your ${item.guardianClass} ${item.slot} ${item.setName} pool.`,
+          isLegacyPiece
+            ? `Outclassed in your ${item.guardianClass} ${item.slot} pool by a roll with matching/better stats and tier.`
+            : options.compareAcrossSets
+              ? `Outclassed in your ${item.guardianClass} ${item.slot} pool (cross-set comparison active).`
+              : `Outclassed within your ${item.guardianClass} ${item.slot} ${item.setName} pool.`,
           ARCHETYPE_INFO[item.archetype].summary,
           ...setDescLines,
         ],
@@ -746,7 +767,7 @@ export function evaluateArmorVault(
     const isOffTargetArchetype =
       options.targetArchetypes.length > 0 &&
       options.shardNonTargetArchetypes &&
-      !options.targetArchetypes.includes(item.archetype);
+      !itemMatchesTargetArchetypes(item, options.targetArchetypes);
 
     if (isOffTargetArchetype) {
       return {
@@ -807,11 +828,13 @@ export function evaluateArmorVault(
         replacesItems,
         pveHealthWarning,
         coachHeadline: matchedTargets.length > 0
-          ? `Tier ${item.armorTier} matches ${matchedTargetNames} — no higher-tier copy exists yet`
-          : `Tier ${item.armorTier} (${baseTotal} base stats) — keep until a higher-tier copy with these stats drops`,
+          ? `${tierBadgeLabel} matches ${matchedTargetNames} — no higher-tier copy exists yet`
+          : `${tierBadgeLabel} (${baseTotal} base stats) — usable until a higher-tier copy with these stats drops`,
         coachDetails: [
           ...(targetSummaryLine ? [targetSummaryLine] : []),
-          `Not marked safe to dismantle because you don't have a higher-tier piece covering these target stats yet.`,
+          isLegacyPiece
+            ? `No Armor 3.0 or Legacy piece in your ${item.guardianClass} ${item.slot} pool beats both its stats and tier yet — still usable.`
+            : `Not marked safe to dismantle because you don't have a higher-tier piece covering these target stats yet.`,
           ARCHETYPE_INFO[item.archetype].summary,
           ...setDescLines,
         ],

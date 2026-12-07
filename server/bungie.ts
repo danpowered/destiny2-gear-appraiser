@@ -556,14 +556,34 @@ export async function fetchLiveDestinyProfile(accessToken: string): Promise<Guar
       const stats = resolveArmorStats(itemStats[instanceId]?.stats, manifest);
       const setBonus = resolveSetBonus(def, manifest);
 
-      // Check Armor 3.0 markers: equipableItemSetHash, gearTier, or tuning sockets
+      // Subtract equipped general/artifice/tuning armor stat mods so swappable +10/+5 mods don't skew roll comparisons
       const socketsArr: any[] = itemSockets[instanceId]?.sockets ?? [];
-      const hasTuningSlot = socketsArr.some((s) => {
+      for (const s of socketsArr) {
+        if (s.isEnabled === false || s.isVisible === false) continue;
         const plugDef = s.plugHash ? manifest.items[String(s.plugHash)] : undefined;
-        return Boolean(plugDef?.plugCategoryIdentifier?.includes('tuning'));
+        if (!plugDef?.investmentStats) continue;
+        for (const modStat of plugDef.investmentStats) {
+          const statKey =
+            STAT_HASH_MAP[String(modStat.statTypeHash)] ??
+            (() => {
+              const sDef = manifest.stats[String(modStat.statTypeHash)];
+              return sDef ? STAT_NAME_MAP[sDef.name.toLowerCase()] : undefined;
+            })();
+          if (statKey) {
+            stats[statKey] = Math.max(0, stats[statKey] - modStat.value);
+          }
+        }
+      }
+      stats.total =
+        stats.weapons + stats.health + stats.class + stats.grenade + stats.melee + stats.super;
+
+      // Check Armor 3.0 markers: equipableItemSetHash, gearTier, or tuning socket presence
+      const hasTuningSocket = socketsArr.some((s) => {
+        const plugDef = s.plugHash ? manifest.items[String(s.plugHash)] : undefined;
+        return Boolean(plugDef?.plugCategoryIdentifier?.toLowerCase().includes('tuning'));
       });
       const explicitGearTier = typeof inst.gearTier === 'number' ? inst.gearTier : undefined;
-      const isArmor3 = Boolean(setBonus || explicitGearTier || hasTuningSlot);
+      const isArmor3 = Boolean(setBonus || explicitGearTier || hasTuningSocket);
 
       // Exclude Class Items unless they have stats or set bonuses
       if (slot === 'Class Item' && stats.total === 0 && !setBonus) {
@@ -573,6 +593,8 @@ export async function fetchLiveDestinyProfile(accessToken: string): Promise<Guar
       const armorTier: 0 | 1 | 2 | 3 | 4 | 5 = isArmor3
         ? inferTierFromTotal(stats.total, explicitGearTier)
         : 0;
+      // Only Tier 5 Armor 3.0 actually unlocks the active +5/-5 Tuning Slot (Tier 1-4 sockets are locked placeholders)
+      const hasTuningSlot = isArmor3 && armorTier === 5;
 
       const snapMeta = snapshot.metaByInstance.get(instanceId);
       armor.push({
@@ -587,7 +609,7 @@ export async function fetchLiveDestinyProfile(accessToken: string): Promise<Guar
         tierType: 'Legendary',
         isArmor3,
         armorTier,
-        hasTuningSlot: hasTuningSlot || armorTier === 5,
+        hasTuningSlot,
         setName: setBonus?.setName ?? (isArmor3 ? 'Vanguard Armor 3.0' : 'Legacy 2.0'),
         setBonus,
         stats,
@@ -827,5 +849,6 @@ export async function fetchLiveDestinyProfile(accessToken: string): Promise<Guar
     fetchedAt: new Date().toISOString(),
     lastSession,
     hasSnapshotHistory: snapshot.hasSnapshotHistory,
+    snapshotBaselineAt: snapshot.baselineAt,
   };
 }
