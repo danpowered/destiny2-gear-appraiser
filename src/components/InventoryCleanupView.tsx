@@ -193,7 +193,8 @@ export function InventoryCleanupView({
       weaponOptions.groupBy === 'name' &&
       weaponOptions.minWeaponTier === 1 &&
       weaponOptions.keepSeparatePvpRoll &&
-      !weaponOptions.shardNeedsReview
+      !weaponOptions.shardNeedsReview &&
+      weaponOptions.minCommunityWishlistPct === 5
     ) {
       return 'conservative';
     }
@@ -208,7 +209,9 @@ export function InventoryCleanupView({
       weaponOptions.groupBy === DEFAULT_WEAPON_CLEANUP_OPTIONS.groupBy &&
       weaponOptions.minWeaponTier === DEFAULT_WEAPON_CLEANUP_OPTIONS.minWeaponTier &&
       weaponOptions.keepSeparatePvpRoll === DEFAULT_WEAPON_CLEANUP_OPTIONS.keepSeparatePvpRoll &&
-      weaponOptions.shardNeedsReview === DEFAULT_WEAPON_CLEANUP_OPTIONS.shardNeedsReview
+      weaponOptions.shardNeedsReview === DEFAULT_WEAPON_CLEANUP_OPTIONS.shardNeedsReview &&
+      weaponOptions.minCommunityWishlistPct ===
+        DEFAULT_WEAPON_CLEANUP_OPTIONS.minCommunityWishlistPct
     ) {
       return 'balanced';
     }
@@ -221,7 +224,8 @@ export function InventoryCleanupView({
       weaponOptions.groupBy === 'archetype_element' &&
       weaponOptions.minWeaponTier === 3 &&
       !weaponOptions.keepSeparatePvpRoll &&
-      weaponOptions.shardNeedsReview
+      weaponOptions.shardNeedsReview &&
+      weaponOptions.minCommunityWishlistPct === 25
     ) {
       return 'aggressive';
     }
@@ -246,6 +250,7 @@ export function InventoryCleanupView({
         keepSeparatePvpRoll: true,
         shardNeedsReview: false,
         useCommunityWishlist: weaponOptions.useCommunityWishlist,
+        minCommunityWishlistPct: 5,
       });
     } else if (preset === 'balanced') {
       onArmorOptionsChange({
@@ -275,6 +280,7 @@ export function InventoryCleanupView({
         keepSeparatePvpRoll: false,
         shardNeedsReview: true,
         useCommunityWishlist: weaponOptions.useCommunityWishlist,
+        minCommunityWishlistPct: 25,
       });
     }
   };
@@ -506,6 +512,39 @@ export function InventoryCleanupView({
                     ))}
                   </div>
                 </div>
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-[11px]">
+                  <label
+                    htmlFor="min-community-pct-slider"
+                    className="text-slate-400"
+                    title="Non-covered duplicates whose best perk combination meets or exceeds this community wishlist % are kept in Needs Review instead of Safe to Dismantle"
+                  >
+                    Min Community % to Review
+                  </label>
+                  <span className="font-mono text-emerald-300 tabular-nums">
+                    {weaponOptions.minCommunityWishlistPct === 0
+                      ? 'Any match'
+                      : `${weaponOptions.minCommunityWishlistPct}%+`}
+                  </span>
+                </div>
+                <input
+                  id="min-community-pct-slider"
+                  type="range"
+                  min={0}
+                  max={50}
+                  step={5}
+                  disabled={!weaponOptions.useCommunityWishlist}
+                  value={weaponOptions.minCommunityWishlistPct}
+                  onChange={(e) =>
+                    onWeaponOptionsChange({
+                      ...weaponOptions,
+                      minCommunityWishlistPct: Number(e.target.value),
+                    })
+                  }
+                  className="w-full accent-emerald-400 cursor-pointer disabled:opacity-40"
+                />
               </div>
 
               <div className="flex flex-wrap gap-4 pt-1 text-[11px]">

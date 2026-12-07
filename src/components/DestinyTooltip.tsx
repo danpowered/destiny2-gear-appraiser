@@ -620,7 +620,7 @@ function WeaponTooltipCard({
 
         {item.selectableCombos && item.selectableCombos.length > 0 ? (
           <div className="space-y-2">
-            {item.selectableCombos.slice(0, 4).map((combo) => {
+            {item.selectableCombos.slice(0, 6).map((combo) => {
               const roleTextClass =
                 combo.role === 'PvP'
                   ? 'text-rose-300'
@@ -636,6 +636,21 @@ function WeaponTooltipCard({
                   : combo.matchScope === 'traits_only'
                     ? 'Traits match'
                     : 'Meta synergy';
+
+              const sharePct = combo.communitySharePct;
+              const pctClass =
+                typeof sharePct !== 'number'
+                  ? 'text-slate-500'
+                  : sharePct >= 15
+                    ? 'text-emerald-300'
+                    : sharePct > 0
+                      ? 'text-sky-300'
+                      : 'text-slate-400';
+
+              const barClass =
+                typeof sharePct === 'number' && sharePct >= 15
+                  ? 'bg-emerald-400/80'
+                  : 'bg-sky-400/70';
 
               const col3Perk = findPerkInColumns(displayColumns, 'trait1', combo.col3Name);
               const col4Perk = findPerkInColumns(displayColumns, 'trait2', combo.col4Name);
@@ -667,7 +682,7 @@ function WeaponTooltipCard({
                     typeof combo.matchingRuleCount === 'number' &&
                     typeof combo.totalWeaponRules === 'number'
                       ? `${combo.matchingRuleCount} of ${combo.totalWeaponRules} community wishlist rolls for this weapon (DIM voltron.txt)`
-                      : undefined
+                      : 'Weapon has no entries in DIM voltron.txt yet'
                   }
                 >
                   <div className="flex items-center justify-between gap-2 text-xs">
@@ -684,14 +699,10 @@ function WeaponTooltipCard({
                     </div>
                     <div className="flex items-center gap-1.5 text-[11px] shrink-0 font-mono tabular-nums">
                       <span className={roleTextClass}>{combo.role}</span>
-                      {typeof combo.communitySharePct === 'number' && (
-                        <>
-                          <span className="text-slate-600">·</span>
-                          <span className="font-semibold text-emerald-300">
-                            {combo.communitySharePct}%
-                          </span>
-                        </>
-                      )}
+                      <span className="text-slate-600">·</span>
+                      <span className={`font-semibold ${pctClass}`}>
+                        {typeof sharePct === 'number' ? `${sharePct}%` : 'Unlisted'}
+                      </span>
                     </div>
                   </div>
 
@@ -712,12 +723,14 @@ function WeaponTooltipCard({
                     </div>
                   )}
 
-                  {typeof combo.communitySharePct === 'number' && (
+                  {typeof sharePct === 'number' && (
                     <div className="h-1 w-full rounded-full bg-white/[0.08] overflow-hidden">
-                      <div
-                        className="h-full bg-emerald-400/80 rounded-full"
-                        style={{ width: `${Math.min(100, Math.max(4, combo.communitySharePct))}%` }}
-                      />
+                      {sharePct > 0 && (
+                        <div
+                          className={`h-full ${barClass} rounded-full`}
+                          style={{ width: `${Math.min(100, Math.max(4, sharePct))}%` }}
+                        />
+                      )}
                     </div>
                   )}
                 </div>
@@ -741,7 +754,11 @@ function WeaponTooltipCard({
                 <span className="text-slate-500">No perks parsed</span>
               )}
             </div>
-            <span className="font-mono tabular-nums text-slate-500 shrink-0">0%</span>
+            <span className="font-mono tabular-nums text-slate-500 shrink-0">
+              {(item.wishlistTotalRules ?? item.bestCommunityMatch?.totalWeaponRules ?? 0) > 0
+                ? '0%'
+                : 'Unlisted'}
+            </span>
           </div>
         )}
       </div>

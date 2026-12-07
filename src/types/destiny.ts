@@ -116,6 +116,7 @@ export interface WeaponItem {
   allPerkHashes?: string[];
   allPerkNames?: string[];
   originTrait?: string;
+  wishlistTotalRules?: number;
   communityMatches?: CommunityRollMatch[];
   locked: boolean;
   location: 'Postmaster' | 'Inventory' | 'Vault' | 'Equipped';
@@ -158,6 +159,7 @@ export interface WeaponCleanupOptions {
   keepSeparatePvpRoll: boolean;
   shardNeedsReview: boolean;
   useCommunityWishlist: boolean;
+  minCommunityWishlistPct: number;
 }
 
 export interface MatchedStatTarget {

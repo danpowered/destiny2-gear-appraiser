@@ -286,9 +286,17 @@ export async function getWishlistBundle(forceRefresh = false): Promise<WishlistB
   }
 }
 
+function stripVariantSuffix(name: string): string {
+  return name
+    .replace(/\s*\((adept|timelost|harrowed|brave|holofoil|shiny)\)\s*$/i, '')
+    .trim()
+    .toLowerCase();
+}
+
 /**
  * Matches a list of hydrated WeaponItems against the community wishlist (voltron.txt),
- * automatically resolving Enhanced perks to their base Manifest perk names.
+ * automatically resolving Enhanced perks to their base Manifest perk names and
+ * falling back to matching weapon names when a tiered/reissued variant uses a sibling itemHash.
  */
 export function matchWeaponsAgainstWishlist(
   weapons: WeaponItem[],
@@ -297,11 +305,63 @@ export function matchWeaponsAgainstWishlist(
 ): void {
   if (!wishlist) return;
 
+  // Build normalized-name fallback index once so variant/tiered hashes resolve to voltron.txt
+  const byExactName = new Map<string, CompactWishlistRule[]>();
+  const byBaseName = new Map<string, CompactWishlistRule[]>();
+  const seenRuleSigByName = new Map<string, Set<string>>();
+  const seenRuleSigByBase = new Map<string, Set<string>>();
+
+  const addRulesToIndex = (
+    map: Map<string, CompactWishlistRule[]>,
+    seenMap: Map<string, Set<string>>,
+    key: string,
+    hashRules: CompactWishlistRule[]
+  ) => {
+    if (!key) return;
+    let bucket = map.get(key);
+    let seen = seenMap.get(key);
+    if (!bucket) {
+      bucket = [];
+      map.set(key, bucket);
+    }
+    if (!seen) {
+      seen = new Set<string>();
+      seenMap.set(key, seen);
+    }
+    for (const r of hashRules) {
+      const sig = `${r.isTrash ? 'T' : 'G'}:${r.perkIds.join(',')}`;
+      if (seen.has(sig)) continue;
+      seen.add(sig);
+      bucket.push(r);
+    }
+  };
+
+  for (const [hash, hashRules] of Object.entries(wishlist.byItemHash)) {
+    if (!hashRules || hashRules.length === 0) continue;
+    const def = manifest.items[hash];
+    if (!def?.name) continue;
+    const exactKey = def.name.trim().toLowerCase();
+    const baseKey = stripVariantSuffix(def.name);
+    addRulesToIndex(byExactName, seenRuleSigByName, exactKey, hashRules);
+    if (baseKey && baseKey !== exactKey) {
+      addRulesToIndex(byBaseName, seenRuleSigByBase, baseKey, hashRules);
+    }
+  }
+
   for (const weapon of weapons) {
-    const rules = wishlist.byItemHash[weapon.itemHash];
+    const directRules = wishlist.byItemHash[weapon.itemHash];
+    const rules =
+      directRules && directRules.length > 0
+        ? directRules
+        : byExactName.get(weapon.name.trim().toLowerCase()) ??
+          byBaseName.get(stripVariantSuffix(weapon.name));
+
     if (!rules || rules.length === 0) continue;
 
     const totalWeaponRules = rules.filter((r) => !r.isTrash).length;
+    if (totalWeaponRules > 0) {
+      weapon.wishlistTotalRules = totalWeaponRules;
+    }
 
     const allHashes = new Set<string>(weapon.allPerkHashes ?? []);
     const allNames = new Set<string>(weapon.allPerkNames ?? []);
@@ -449,7 +509,7 @@ export function matchWeaponsAgainstWishlist(
             : matchedTraitLabels
           : matchedTraitLabels;
         const meta = wishlist.notesTable[rule.noteIdx];
-        const sig = `${matchType}::${matchedPerks.join('|')}::${(meta?.tags ?? []).join(',')}`;
+        const sig = `${matchType}::${pairKey || matchedPerks.join('|')}::${(meta?.tags ?? []).join(',')}`;
         if (!seenSignature.has(sig)) {
           seenSignature.add(sig);
           candidateMatches.push({
@@ -467,19 +527,54 @@ export function matchWeaponsAgainstWishlist(
     }
 
     if (candidateMatches.length > 0) {
-      const enriched = candidateMatches.map(({ pairKey, match }) => {
-        if (match.matchType === 'trash' || !pairKey || totalWeaponRules <= 0) {
-          return match;
+      // Merge duplicate entries sharing the same (matchType, pairKey) so multi-perk rolls never truncate other combos
+      const mergedMap = new Map<string, CommunityRollMatch>();
+      const nonMerged: CommunityRollMatch[] = [];
+
+      for (const { pairKey, match } of candidateMatches) {
+        let enrichedMatch = match;
+        if (match.matchType !== 'trash' && pairKey && totalWeaponRules > 0) {
+          const count = pairRuleCount.get(pairKey) ?? 1;
+          const pct = Math.max(1, Math.min(100, Math.round((count / totalWeaponRules) * 100)));
+          enrichedMatch = {
+            ...match,
+            matchingRuleCount: count,
+            totalWeaponRules,
+            wishlistSharePct: pct,
+          };
         }
-        const count = pairRuleCount.get(pairKey) ?? 1;
-        const pct = Math.max(1, Math.min(100, Math.round((count / totalWeaponRules) * 100)));
-        return {
-          ...match,
-          matchingRuleCount: count,
-          totalWeaponRules,
-          wishlistSharePct: pct,
-        };
-      });
+
+        if (!pairKey || enrichedMatch.matchType === 'trash') {
+          nonMerged.push(enrichedMatch);
+          continue;
+        }
+
+        const mergeKey = `${enrichedMatch.matchType}::${pairKey}`;
+        const existing = mergedMap.get(mergeKey);
+        if (!existing) {
+          mergedMap.set(mergeKey, {
+            ...enrichedMatch,
+            tags: [...enrichedMatch.tags],
+            matchedPerks: [...enrichedMatch.matchedPerks],
+          });
+        } else {
+          for (const t of enrichedMatch.tags) {
+            if (!existing.tags.includes(t) && existing.tags.length < 8) {
+              existing.tags.push(t);
+            }
+          }
+          for (const mp of enrichedMatch.matchedPerks) {
+            if (!existing.matchedPerks.includes(mp)) {
+              existing.matchedPerks.push(mp);
+            }
+          }
+          if (!existing.notes && enrichedMatch.notes) {
+            existing.notes = enrichedMatch.notes;
+          }
+        }
+      }
+
+      const enriched = [...mergedMap.values(), ...nonMerged];
 
       // Rank exact full-roll matches first, then higher wishlist share %, then trait matches
       enriched.sort((a, b) => {
@@ -489,7 +584,7 @@ export function matchWeaponsAgainstWishlist(
         }
         return (b.wishlistSharePct ?? 0) - (a.wishlistSharePct ?? 0);
       });
-      weapon.communityMatches = enriched.slice(0, 16);
+      weapon.communityMatches = enriched.slice(0, 48);
     }
   }
 }

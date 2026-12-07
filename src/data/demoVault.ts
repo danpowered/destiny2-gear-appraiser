@@ -643,6 +643,7 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
         { name: 'Rampage', description: 'Kills stack bonus damage.', column: 4, isActive: true },
       ],
       originTrait: 'Bray Legacy',
+      wishlistTotalRules: 50,
       locked: false,
       location: 'Postmaster',
       characterId: 'char-titan',
@@ -791,6 +792,7 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
         { name: 'Target Lock', description: 'Sustained hits raise damage.', column: 4 },
       ],
       originTrait: 'Bray Legacy',
+      wishlistTotalRules: 50,
       communityMatches: [
         {
           source: 'DIM Community Wishlist (voltron.txt)',
@@ -879,6 +881,7 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
         { name: 'Incandescent', description: 'Solar kills spread Scorch.', column: 4, isActive: true },
       ],
       originTrait: 'Bray Legacy',
+      wishlistTotalRules: 50,
       locked: true,
       location: 'Vault',
       characterId: 'char-titan',
