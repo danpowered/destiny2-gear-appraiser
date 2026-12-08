@@ -28,6 +28,10 @@ export function DestinyItemTile({
   const { item } = entry;
   const tier = entry.kind === 'armor' ? entry.item.armorTier : entry.item.weaponTier;
   const isLegacy = entry.kind === 'armor' && !entry.item.isArmor3;
+  const hasRealHash = /^\d{6,}$/.test(String(item.itemHash ?? ''));
+  const lightGgUrl = hasRealHash
+    ? `https://www.light.gg/db/items/${item.itemHash}`
+    : `https://www.light.gg/db/search?q=${encodeURIComponent(item.name)}`;
 
   return (
     <div
@@ -39,7 +43,7 @@ export function DestinyItemTile({
       tabIndex={0}
       role="checkbox"
       aria-checked={isSelected}
-      aria-label={`${item.name} (${item.verdict})`}
+      aria-label={`${item.name} (${item.verdict}) — middle-click for light.gg`}
       onMouseEnter={(e) => onHoverStart(entry, e.currentTarget.getBoundingClientRect())}
       onMouseLeave={onHoverEnd}
       onFocus={(e) => onHoverStart(entry, e.currentTarget.getBoundingClientRect())}
@@ -55,12 +59,27 @@ export function DestinyItemTile({
         onToggleSelect(item.instanceId);
       }}
     >
-      <div
-        className={
+      <a
+        href={lightGgUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        tabIndex={-1}
+        aria-label={`Open ${item.name} on light.gg`}
+        onClick={(e) => {
+          if (!e.metaKey && !e.ctrlKey) {
+            e.preventDefault();
+          } else {
+            e.stopPropagation();
+          }
+        }}
+        onAuxClick={(e) => {
+          e.stopPropagation();
+        }}
+        className={`block ${
           item.locked && !isSelected
             ? 'opacity-50 saturate-75 group-hover:opacity-90 group-hover:saturate-100 transition-all'
             : 'transition-all'
-        }
+        }`}
       >
         <ItemVisual
           icon={item.icon}
@@ -75,7 +94,7 @@ export function DestinyItemTile({
           isLegacy={isLegacy}
           size="lg"
         />
-      </div>
+      </a>
 
       {/* Top-Right Selection Checkmark */}
       {isSelected && (

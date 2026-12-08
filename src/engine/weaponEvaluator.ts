@@ -791,8 +791,9 @@ function analyzeWeaponPerks(
     }
   }
 
-  // Build full-column Overall Roll Ratings across Barrel x Magazine x Col3 x Col4 x Origin (F- to S+)
-  const selectableCombos: SelectableComboInsight[] = [];
+  // Build overall Roll Ratings across Barrel x Magazine x Col3 x Col4 x Origin (F- to S+),
+  // keeping the strongest Barrel/Mag/Origin setup for each unique Col3 x Col4 trait pair
+  const bestComboByPair = new Map<string, { combo: SelectableComboInsight; priority: number }>();
   const seenFullComboKeys = new Set<string>();
   const resolvedTopComboRules = useCommunityWishlist
     ? weapon.wishlistTopComboRules ??
@@ -948,8 +949,7 @@ function analyzeWeaponPerks(
           ? Math.min(4, Math.round((c3Pop + c4Pop) * 3))
           : 0;
 
-      const effectiveSharePct =
-        isDilutedFlatGrid || isWeakLink || antiSynergy || matchingTrash ? undefined : rawSharePct;
+      const effectiveSharePct = rawSharePct;
 
       for (const barrelOpt of barrelOptions) {
         for (const magOpt of magOptions) {
@@ -1011,23 +1011,30 @@ function analyzeWeaponPerks(
             }
 
             let reasonSummary = '';
+            const shareTail =
+              typeof effectiveSharePct === 'number'
+                ? effectiveSharePct > 0
+                  ? ` (${effectiveSharePct}% of wishlist rules)`
+                  : ' (0% wishlist share)'
+                : '';
+
             if (matchingTrash) {
               reasonSummary = 'Community curators explicitly flag this perk pairing to avoid.';
             } else if (antiSynergy) {
-              reasonSummary = `${p3.name} and ${p4.name} work against each other, keeping this roll low.`;
+              reasonSummary = `${p3.name} and ${p4.name} work against each other, keeping this roll low${shareTail}.`;
             } else if (isWeakLink) {
               if (!m3 && !m4) {
-                reasonSummary = 'Neither main trait has strong sandbox synergy yet; Barrel/Mag only add limited credit.';
+                reasonSummary = `Neither main trait has strong sandbox synergy yet; Barrel/Mag only add limited credit${shareTail}.`;
               } else if (tier3 <= 4 && tier4 <= 4) {
-                reasonSummary = 'Both main traits are situational, so strong Barrel/Mag perks only give partial credit.';
+                reasonSummary = `Both main traits are situational, so strong Barrel/Mag perks only give partial credit${shareTail}.`;
               } else {
                 const weakPerk = tier3 <= 4 ? p3.name : p4.name;
                 const strongPerk = tier3 <= 4 ? p4.name : p3.name;
-                reasonSummary = `${weakPerk} is situational and holds back ${strongPerk}; Barrel/Mag only add partial credit.`;
+                reasonSummary = `${weakPerk} is situational and holds back ${strongPerk}; Barrel/Mag only add partial credit${shareTail}.`;
               }
             } else if (!isNamedMetaPair && !isPvePair && !isPvpPair) {
               reasonSummary =
-                'Solid individual perks, but they do not feed into one cohesive PvE or PvP loop.';
+                `Solid individual perks, but they do not feed into one cohesive PvE or PvP loop${shareTail}.`;
             } else {
               const coreLoop = isNamedMetaPair
                 ? `Iconic ${role} synergy (${p3.name} + ${p4.name})`
@@ -1048,15 +1055,17 @@ function analyzeWeaponPerks(
 
               const wishlistPhrase =
                 typeof effectiveSharePct === 'number' && effectiveSharePct > 0
-                  ? `, backed by ${effectiveSharePct}% of wishlist rolls`
-                  : isDilutedFlatGrid && matchingCommunity.length > 0
-                    ? ' (in wishlist flat grid; graded on synergy)'
+                  ? isDilutedFlatGrid
+                    ? `, listed in ${effectiveSharePct}% of flat wishlist grid`
+                    : `, backed by ${effectiveSharePct}% of wishlist rolls`
+                  : typeof effectiveSharePct === 'number' && effectiveSharePct === 0
+                    ? ', 0% wishlist share'
                     : '';
 
               reasonSummary = `${coreLoop}, ${supportPhrase}${wishlistPhrase}.`;
             }
 
-            selectableCombos.push({
+            const candidateCombo: SelectableComboInsight = {
               col3Name: p3.name,
               col4Name: p4.name,
               barrelName,
@@ -1082,12 +1091,28 @@ function analyzeWeaponPerks(
               isDilutedWishlist: isDilutedFlatGrid,
               reasonSummary,
               tags,
-            });
+            };
+
+            const priority =
+              rollScore * 1000 +
+              (matchScope === 'full_roll' ? 200 : matchScope === 'traits_only' ? 50 : 0) +
+              (barrelOpt?.isActive ? 20 : 0) +
+              (magOpt?.isActive ? 10 : 0) +
+              (originOpt?.isActive ? 5 : 0) +
+              (p3.isEnhanced ? 4 : 0) +
+              (p4.isEnhanced ? 4 : 0);
+
+            const existingBest = bestComboByPair.get(pairKey);
+            if (!existingBest || priority > existingBest.priority) {
+              bestComboByPair.set(pairKey, { combo: candidateCombo, priority });
+            }
           }
         }
       }
     }
   }
+
+  const selectableCombos = Array.from(bestComboByPair.values(), (entry) => entry.combo);
 
   selectableCombos.sort((a, b) => {
     if (b.rollScore !== a.rollScore) return b.rollScore - a.rollScore;
@@ -1511,7 +1536,7 @@ export function evaluateWeaponVault(
             entry,
             evaluated: {
               ...weapon,
-              verdict: 'Duplicate — Safe to Shard',
+              verdict: 'Off-Meta — Safe to Shard',
               verdictCategory: 'shard',
               duplicateGroupSize: 1,
               roleTags: analysis.roleTags.length > 0 ? analysis.roleTags : ['Off-Meta / Niche'],
@@ -1652,7 +1677,7 @@ export function evaluateWeaponVault(
             entry,
             evaluated: {
               ...weapon,
-              verdict: 'Duplicate — Safe to Shard',
+              verdict: 'Off-Meta — Safe to Shard',
               verdictCategory: 'shard',
               duplicateGroupSize: groupSize,
               roleTags: ['Off-Meta Best Copy'],
@@ -1827,24 +1852,29 @@ export function evaluateWeaponVault(
           entry,
           evaluated: {
             ...weapon,
-            verdict: 'Duplicate — Safe to Shard',
+            verdict: isStrictCoveredDuplicate
+              ? 'Duplicate — Safe to Shard'
+              : 'Outclassed Roll — Safe to Shard',
             verdictCategory: 'shard',
             duplicateGroupSize: groupSize,
             betterCopyId: referenceKeeper.weapon.instanceId,
             betterCopyName: referenceKeeper.weapon.name,
             betterCopyLocation: refLocation,
-            roleTags: analysis.roleTags.length > 0 ? analysis.roleTags : ['Redundant Duplicate'],
+            roleTags:
+              analysis.roleTags.length > 0
+                ? analysis.roleTags
+                : [isStrictCoveredDuplicate ? 'Redundant Duplicate' : 'Outclassed Roll'],
             coachHeadline: exactKeeper
               ? `Exact perk duplicate of your Tier ${exactKeeper.weapon.weaponTier} ${exactKeeper.weapon.name} (${formatWeaponLocation(exactKeeper.weapon)}).`
               : coveringKeeper
                 ? `All barrels, mags, and traits already covered inside your Tier ${coveringKeeper.weapon.weaponTier} ${coveringKeeper.weapon.name} (${formatWeaponLocation(coveringKeeper.weapon)}).`
-                : `Low roll grade (${analysis.bestGrade} < ${minGrade} threshold) — superseded by your Tier ${referenceKeeper.weapon.weaponTier} ${referenceKeeper.weapon.name} (${referenceKeeper.analysis.bestGrade}, ${refLocation}).`,
+                : `Different perks rated ${analysis.bestGrade} (${analysis.bestRollScore}/100 < ${minGrade} threshold) — outclassed by your Tier ${referenceKeeper.weapon.weaponTier} ${referenceKeeper.weapon.name} (${referenceKeeper.analysis.bestGrade}, ${refLocation}).`,
             coachDetails: [
               exactKeeper
                 ? `Identical perks across all columns to the copy kept in ${formatWeaponLocation(exactKeeper.weapon)}.`
                 : coveringKeeper
                   ? `Your keeper in ${formatWeaponLocation(coveringKeeper.weapon)} already includes every selectable barrel, magazine, trait, and origin perk on this copy.`
-                  : `Best combination graded ${analysis.bestGrade} (${analysis.bestRollScore}/100), below your ${minGrade} review threshold vs. ${refCombo}.`,
+                  : `Different perk roll rated ${analysis.bestGrade} (${analysis.bestRollScore}/100), below your ${minGrade} review threshold compared to ${refCombo}.`,
               ...analysis.perkNotes,
             ],
             cleanupReasons: reasons,

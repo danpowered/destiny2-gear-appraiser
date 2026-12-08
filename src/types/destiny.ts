@@ -230,6 +230,8 @@ export type WeaponVerdict =
   | 'Keep (Multi-Perk Compression)'
   | 'PvP Roll'
   | 'Duplicate — Safe to Shard'
+  | 'Outclassed Roll — Safe to Shard'
+  | 'Off-Meta — Safe to Shard'
   | 'Needs Review';
 
 export type WeaponVerdictCategory = 'keep' | 'shard' | 'review';

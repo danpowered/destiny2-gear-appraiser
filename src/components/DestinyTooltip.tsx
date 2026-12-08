@@ -660,7 +660,7 @@ function WeaponTooltipCard({
     }
   }
 
-  const topCombos = item.selectableCombos ? item.selectableCombos.slice(0, 4) : [];
+  const topCombos = item.selectableCombos ?? [];
 
   return (
     <div className="w-[368px] sm:w-[440px] bg-[#10141E]/98 border border-white/20 rounded-md shadow-2xl overflow-hidden text-left">
@@ -742,31 +742,24 @@ function WeaponTooltipCard({
 
       {/* 2. Top 4 Overall Combinations (Icons Only, All 5 Columns) */}
       <div className="px-3.5 py-2.5 bg-[#0F1420] border-t border-white/[0.08] space-y-2">
-        <div className="space-y-0.5">
-          <div className="flex items-center justify-between text-[11px] font-medium text-slate-300">
-            <span>
-              {topCombos.length > 0
-                ? `Top ${topCombos.length} Combo${topCombos.length === 1 ? '' : 's'}`
-                : 'Current Roll'}
-            </span>
-            <div className="flex items-center gap-2 font-mono tabular-nums">
-              {item.bestGrade && (
-                <span
-                  className={`px-1.5 py-0.5 text-[10px] font-bold rounded border leading-none ${
-                    getGradeBadgeStyles(item.bestGrade).badge
-                  }`}
-                >
-                  Best: {item.bestGrade}
-                </span>
-              )}
-              <span className="text-[11px] text-slate-400">Overall</span>
-            </div>
+        <div className="flex items-center justify-between text-[11px] font-medium text-slate-300">
+          <span>
+            {topCombos.length > 0
+              ? `Perk Combinations (${topCombos.length})`
+              : 'Current Roll'}
+          </span>
+          <div className="flex items-center gap-2 font-mono tabular-nums">
+            {item.bestGrade && (
+              <span
+                className={`px-1.5 py-0.5 text-[10px] font-bold rounded border leading-none ${
+                  getGradeBadgeStyles(item.bestGrade).badge
+                }`}
+              >
+                Best: {item.bestGrade}
+              </span>
+            )}
+            <span className="text-[11px] text-slate-400">Overall</span>
           </div>
-          {showCoaching && topCombos.length > 0 && (
-            <p className="text-[10px] text-slate-400 leading-snug">
-              Graded F- to S+ on Trait Synergy + Barrel/Mag/Origin + DIM Wishlist (WL % = wishlist share).
-            </p>
-          )}
         </div>
 
         {topCombos.length > 0 ? (
@@ -787,9 +780,11 @@ function WeaponTooltipCard({
                   ? 'text-slate-500'
                   : sharePct >= 15
                     ? 'text-emerald-300'
-                    : sharePct > 0
+                    : sharePct >= 3
                       ? 'text-sky-300'
-                      : 'text-slate-400';
+                      : sharePct > 0
+                        ? 'text-amber-300/90'
+                        : 'text-slate-400';
 
               const gradeStyle = getGradeBadgeStyles(combo.rollGrade);
 
@@ -851,15 +846,28 @@ function WeaponTooltipCard({
                     </div>
 
                     {/* Right: 2-line Stack — Info on top, Grade + Rating Bar below */}
-                    <div className="flex-1 min-w-[116px] max-w-[168px] flex flex-col items-end gap-1.5">
+                    <div className="flex-1 min-w-[132px] max-w-[192px] flex flex-col items-end gap-1.5">
                       <div className="flex items-center justify-end gap-1.5 text-[11px] leading-none font-mono tabular-nums whitespace-nowrap">
                         <span className={roleTextClass}>{combo.role}</span>
                         <span className="text-slate-600">·</span>
-                        <span className="text-slate-200 font-semibold">{combo.rollScore}</span>
+                        <span
+                          className="text-slate-200 font-semibold"
+                          title="Overall combo rating score out of 100 (maps to F- through S+)"
+                        >
+                          {combo.rollScore}/100
+                        </span>
                         {typeof sharePct === 'number' ? (
                           <>
                             <span className="text-slate-600">·</span>
-                            <span className={pctClass} title="DIM voltron.txt wishlist share">
+                            <span
+                              className={pctClass}
+                              title={
+                                typeof combo.matchingRuleCount === 'number' &&
+                                typeof combo.totalWeaponRules === 'number'
+                                  ? `${combo.matchingRuleCount} of ${combo.totalWeaponRules} DIM voltron.txt rules for this weapon`
+                                  : 'Share of DIM voltron.txt wishlist rules for this weapon'
+                              }
+                            >
                               WL {sharePct}%
                             </span>
                           </>
@@ -891,7 +899,7 @@ function WeaponTooltipCard({
                     </div>
                   </div>
 
-                  {showCoaching && combo.reasonSummary && (
+                  {showCoaching && idx < 4 && combo.reasonSummary && (
                     <p className="text-[10.5px] text-slate-400 leading-snug">
                       {combo.reasonSummary}
                     </p>
@@ -1119,7 +1127,7 @@ export function DestinyTooltip({
                 <ArmorTooltipCard
                   item={compareArmor}
                   headerLabel={compareArmorLabel}
-                  showCoaching={false}
+                  showCoaching={true}
                 />
               )}
             </>
@@ -1136,7 +1144,7 @@ export function DestinyTooltip({
                   item={compareWeapon}
                   compareTo={entry.item}
                   headerLabel={compareWeaponLabel}
-                  showCoaching={false}
+                  showCoaching={true}
                 />
               )}
             </>

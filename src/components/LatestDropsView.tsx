@@ -392,6 +392,8 @@ export function LatestDropsView({
           onToggleLock={onToggleLock}
           onBatchLock={onBatchLock}
           batchBusy={batchBusy}
+          defaultWeaponSort="recent"
+          defaultArmorSort="recent"
           emptyWeaponsMessage={
             includeLockedInventory
               ? 'No weapons in Postmaster or the selected time span.'
