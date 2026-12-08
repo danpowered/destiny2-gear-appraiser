@@ -11,14 +11,18 @@ import {
 import { ApiLogsModal } from './components/ApiLogsModal.tsx';
 import { HelpModal } from './components/HelpModal.tsx';
 import { InventoryCleanupView } from './components/InventoryCleanupView.tsx';
+import { KeepArmorSetsPanel } from './components/KeepArmorSetsPanel.tsx';
 import { LatestDropsView } from './components/LatestDropsView.tsx';
 import { ReferenceSections } from './components/ReferenceSections.tsx';
 import { StatTargetsPanel } from './components/StatTargetsPanel.tsx';
+import { ARMOR_SETS_CATALOG } from './data/armorSetsCatalog.ts';
 import { DEMO_VAULT_PROFILE } from './data/demoVault.ts';
 import {
   DEFAULT_ARMOR_CLEANUP_OPTIONS,
+  DEFAULT_KEEP_ARMOR_SETS,
   DEFAULT_STAT_TARGETS,
   evaluateArmorVault,
+  normalizeSetName,
 } from './engine/armorEvaluator.ts';
 import {
   DEFAULT_WEAPON_CLEANUP_OPTIONS,
@@ -26,6 +30,7 @@ import {
 } from './engine/weaponEvaluator.ts';
 import type {
   ArmorCleanupOptions,
+  ArmorSetBonus,
   ArmorStatTarget,
   GuardianProfile,
   WeaponCleanupOptions,
@@ -212,6 +217,46 @@ export default function App() {
     }
   }, [assumeMasterworked]);
 
+  const [keepArmorSets, setKeepArmorSets] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem('d2ga_keep_sets_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed.filter((s): s is string => typeof s === 'string');
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    return DEFAULT_KEEP_ARMOR_SETS;
+  });
+
+  const [manifestArmorSets, setManifestArmorSets] = useState<ArmorSetBonus[]>(ARMOR_SETS_CATALOG);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('d2ga_keep_sets_v1', JSON.stringify(keepArmorSets));
+    } catch {
+      // Ignore
+    }
+  }, [keepArmorSets]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/destiny/armor-sets')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { sets?: ArmorSetBonus[] } | null) => {
+        if (!cancelled && data?.sets && Array.isArray(data.sets) && data.sets.length > 0) {
+          setManifestArmorSets(data.sets);
+        }
+      })
+      .catch(() => {
+        // Fallback to bundled ARMOR_SETS_CATALOG
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // Cleanup Mode exposed thresholds & archetype targeting
   const [armorCleanupOptions, setArmorCleanupOptions] = useState<ArmorCleanupOptions>(
     DEFAULT_ARMOR_CLEANUP_OPTIONS
@@ -228,6 +273,42 @@ export default function App() {
   const [showApiLogs, setShowApiLogs] = useState(false);
 
   const activeProfile = vaultSource === 'live' && liveProfile ? liveProfile : demoProfile;
+
+  const { allArmorSets, ownedSetCounts } = useMemo(() => {
+    const byNorm = new Map<string, ArmorSetBonus>();
+    for (const s of ARMOR_SETS_CATALOG) {
+      byNorm.set(normalizeSetName(s.setName), s);
+    }
+    for (const s of manifestArmorSets) {
+      if (s?.setName) {
+        byNorm.set(normalizeSetName(s.setName), s);
+      }
+    }
+    const counts = new Map<string, number>();
+    for (const item of activeProfile.armor) {
+      if (!item.isArmor3 || item.armorTier === 0) continue;
+      const norm = normalizeSetName(item.setName);
+      counts.set(norm, (counts.get(norm) ?? 0) + 1);
+      if (item.setBonus && !byNorm.has(norm)) {
+        byNorm.set(norm, item.setBonus);
+      }
+    }
+    const sorted = Array.from(byNorm.values()).sort((a, b) =>
+      a.setName.localeCompare(b.setName)
+    );
+    return { allArmorSets: sorted, ownedSetCounts: counts };
+  }, [manifestArmorSets, activeProfile.armor]);
+
+  const toggleKeepSet = useCallback((setName: string) => {
+    const norm = normalizeSetName(setName);
+    setKeepArmorSets((prev) => {
+      const exists = prev.some((s) => normalizeSetName(s) === norm);
+      if (exists) {
+        return prev.filter((s) => normalizeSetName(s) !== norm);
+      }
+      return [...prev, setName];
+    });
+  }, []);
 
   const fetchSession = useCallback(async () => {
     try {
@@ -369,16 +450,17 @@ export default function App() {
     }
   };
 
-  // Baseline evaluation for Latest Drops (uses player's 3-stat targets + standard comparison rules)
+  // Baseline evaluation for Latest Drops (uses player's 3-stat targets, kept armor sets & standard comparison rules)
   const latestEvaluatedArmor = useMemo(
     () =>
       evaluateArmorVault(activeProfile.armor, {
         ...DEFAULT_ARMOR_CLEANUP_OPTIONS,
         statTargets,
+        keepSets: keepArmorSets,
         shardOffTargetRolls,
         assumeMasterworked,
       }),
-    [activeProfile.armor, statTargets, shardOffTargetRolls, assumeMasterworked]
+    [activeProfile.armor, statTargets, keepArmorSets, shardOffTargetRolls, assumeMasterworked]
   );
 
   const latestEvaluatedWeapons = useMemo(
@@ -391,10 +473,11 @@ export default function App() {
     () => ({
       ...armorCleanupOptions,
       statTargets,
+      keepSets: keepArmorSets,
       shardOffTargetRolls,
       assumeMasterworked,
     }),
-    [armorCleanupOptions, statTargets, shardOffTargetRolls, assumeMasterworked]
+    [armorCleanupOptions, statTargets, keepArmorSets, shardOffTargetRolls, assumeMasterworked]
   );
 
   const cleanupEvaluatedArmor = useMemo(
@@ -942,6 +1025,14 @@ export default function App() {
               onTargetsChange={setStatTargets}
             />
           );
+          const keepSetsPanel = (
+            <KeepArmorSetsPanel
+              allSets={allArmorSets}
+              keepSets={keepArmorSets}
+              onKeepSetsChange={setKeepArmorSets}
+              ownedSetCounts={ownedSetCounts}
+            />
+          );
 
           return primaryTab === 'latest' ? (
             <LatestDropsView
@@ -957,6 +1048,7 @@ export default function App() {
               onShardOffTargetChange={setShardOffTargetRolls}
               hasEnabledTargets={hasEnabledTargets}
               statTargetsPanel={statTargetsPanel}
+              keepSetsPanel={keepSetsPanel}
               loadingProfile={loadingProfile}
               busyLockIds={busyLockIds}
               batchBusy={batchBusy}
@@ -973,6 +1065,7 @@ export default function App() {
               onShardOffTargetChange={setShardOffTargetRolls}
               hasEnabledTargets={hasEnabledTargets}
               statTargetsPanel={statTargetsPanel}
+              keepSetsPanel={keepSetsPanel}
               armorOptions={effectiveCleanupArmorOptions}
               onArmorOptionsChange={setArmorCleanupOptions}
               weaponOptions={weaponCleanupOptions}
@@ -991,7 +1084,12 @@ export default function App() {
         })()}
 
         {/* Reference Cheat Sheets */}
-        <ReferenceSections />
+        <ReferenceSections
+          armorSets={allArmorSets}
+          keepSets={keepArmorSets}
+          onToggleKeepSet={toggleKeepSet}
+          ownedSetCounts={ownedSetCounts}
+        />
       </main>
 
       <footer className="border-t border-white/[0.08] mt-16 py-8">

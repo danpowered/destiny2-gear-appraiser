@@ -27,6 +27,7 @@ interface LatestDropsViewProps {
   onShardOffTargetChange: (next: boolean) => void;
   hasEnabledTargets: boolean;
   statTargetsPanel?: ReactNode;
+  keepSetsPanel?: ReactNode;
   loadingProfile: boolean;
   busyLockIds: Set<string>;
   batchBusy: boolean;
@@ -83,6 +84,7 @@ export function LatestDropsView({
   onShardOffTargetChange,
   hasEnabledTargets,
   statTargetsPanel,
+  keepSetsPanel,
   loadingProfile,
   busyLockIds,
   batchBusy,
@@ -366,8 +368,9 @@ export function LatestDropsView({
         </div>
       </div>
 
-      {/* Multi-Target 3-Main-Stat Armor Profiles */}
+      {/* Multi-Target 3-Main-Stat Armor Profiles & Keep Armor Sets */}
       {statTargetsPanel}
+      {keepSetsPanel}
 
       {/* Two-Column Decision Board: Weapons (Left) & Armor (Right) */}
       {loadingProfile ? (

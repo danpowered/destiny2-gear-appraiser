@@ -155,6 +155,7 @@ export interface ArmorCleanupOptions {
   assumeMasterworked: boolean;
   compareAcrossSets: boolean;
   protectSoleSetPiece: boolean;
+  keepSets: string[];
 }
 
 export type RollGrade =

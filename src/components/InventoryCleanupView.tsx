@@ -48,6 +48,7 @@ interface InventoryCleanupViewProps {
   onShardOffTargetChange: (next: boolean) => void;
   hasEnabledTargets: boolean;
   statTargetsPanel?: ReactNode;
+  keepSetsPanel?: ReactNode;
   armorOptions: ArmorCleanupOptions;
   onArmorOptionsChange: (next: ArmorCleanupOptions) => void;
   weaponOptions: WeaponCleanupOptions;
@@ -80,6 +81,7 @@ export function InventoryCleanupView({
   onShardOffTargetChange,
   hasEnabledTargets,
   statTargetsPanel,
+  keepSetsPanel,
   armorOptions,
   onArmorOptionsChange,
   weaponOptions,
@@ -258,6 +260,7 @@ export function InventoryCleanupView({
       onArmorOptionsChange({
         ...DEFAULT_ARMOR_CLEANUP_OPTIONS,
         statTargets: armorOptions.statTargets,
+        keepSets: armorOptions.keepSets,
         shardOffTargetRolls: armorOptions.shardOffTargetRolls,
         assumeMasterworked: armorOptions.assumeMasterworked,
       });
@@ -760,7 +763,10 @@ export function InventoryCleanupView({
                     <span>Compare across sets</span>
                   </label>
 
-                  <label className="inline-flex items-center gap-1.5 text-slate-300 cursor-pointer select-none">
+                  <label
+                    className="inline-flex items-center gap-1.5 text-slate-300 cursor-pointer select-none"
+                    title="Protect at least the best/sole piece per slot for each set in your Keep Armor Sets list, even when stats or cross-set comparisons wouldn't keep it"
+                  >
                     <input
                       type="checkbox"
                       checked={armorOptions.protectSoleSetPiece}
@@ -772,7 +778,7 @@ export function InventoryCleanupView({
                       }
                       className="rounded accent-emerald-400"
                     />
-                    <span>Protect sole set piece</span>
+                    <span>Protect kept set anchors</span>
                   </label>
                 </div>
               </div>
@@ -781,8 +787,9 @@ export function InventoryCleanupView({
         </section>
       )}
 
-      {/* Multi-Target 3-Main-Stat Armor Profiles */}
+      {/* Multi-Target 3-Main-Stat Armor Profiles & Keep Armor Sets */}
       {statTargetsPanel}
+      {keepSetsPanel}
 
       {/* Bulk Unlock Confirmation Panel */}
       {showBulkConfirm && (

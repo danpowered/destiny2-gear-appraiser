@@ -278,6 +278,32 @@ async function startServer() {
     }
   });
 
+  // Full Destiny 2 Armor 3.0 Set Bonus catalog from Bungie Manifest
+  app.get('/api/destiny/armor-sets', async (_req, res) => {
+    try {
+      const manifest = await getManifestBundle(false);
+      const sets = Object.values(manifest.itemSets)
+        .filter((s) => Boolean(s?.name))
+        .map((s) => {
+          const twoPc = s.setPerks?.find((p) => p.requiredSetCount === 2) ?? s.setPerks?.[0];
+          const fourPc = s.setPerks?.find((p) => p.requiredSetCount === 4) ?? s.setPerks?.[1];
+          return {
+            setHash: s.hash,
+            setName: s.name,
+            twoPieceName: twoPc?.name ?? '2-Piece Set Bonus',
+            twoPieceDesc: twoPc?.description ?? s.description ?? 'Grants a 2-piece set bonus.',
+            fourPieceName: fourPc?.name ?? '4-Piece Set Bonus',
+            fourPieceDesc: fourPc?.description ?? 'Grants a 4-piece set bonus.',
+          };
+        })
+        .sort((a, b) => a.setName.localeCompare(b.setName));
+      res.json({ sets, version: manifest.version });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to load armor sets';
+      res.status(500).json({ error: message });
+    }
+  });
+
   // Community Wishlist (DIM voltron.txt) caching service
   app.get('/api/destiny/wishlist', async (req, res) => {
     try {

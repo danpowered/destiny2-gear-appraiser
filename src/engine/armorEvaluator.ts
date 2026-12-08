@@ -39,6 +39,19 @@ export const DEFAULT_STAT_TARGETS: ArmorStatTarget[] = [
   },
 ];
 
+export function normalizeSetName(name: string): string {
+  return name.trim().toLowerCase();
+}
+
+export const DEFAULT_KEEP_ARMOR_SETS: string[] = [
+  'Bushido',
+  'Techsec',
+  'Last Discipline',
+  'AION Renewal',
+  'Collective Psyche',
+  'Twofold Crown',
+];
+
 export const DEFAULT_ARMOR_CLEANUP_OPTIONS: ArmorCleanupOptions = {
   statTolerance: 2,
   minBaseTotal: 60,
@@ -50,16 +63,8 @@ export const DEFAULT_ARMOR_CLEANUP_OPTIONS: ArmorCleanupOptions = {
   assumeMasterworked: true,
   compareAcrossSets: false,
   protectSoleSetPiece: true,
+  keepSets: DEFAULT_KEEP_ARMOR_SETS,
 };
-
-const HIGH_PRIORITY_SETS = new Set([
-  'bushido',
-  'techsec',
-  'last discipline',
-  'aion renewal',
-  'collective psyche',
-  'twofold crown',
-]);
 
 export const ARCHETYPE_INFO: Record<
   ArmorArchetype,
@@ -517,10 +522,15 @@ export function evaluateArmorVault(
     matchesById.set(item.instanceId, matchArmorToTargets(item, enabledTargets));
   }
 
-  // Build peer groups: Class+Slot (always tracked for cross-set & Legacy 2.0 comparison) and Class+Slot+Set
+  const keptSetNames = new Set(
+    (options.keepSets ?? []).map(normalizeSetName).filter(Boolean)
+  );
+  const isItemInKeptSet = (item: ArmorItem): boolean =>
+    item.isArmor3 && item.armorTier > 0 && keptSetNames.has(normalizeSetName(item.setName));
+
+  // Build peer groups: Class+Slot and Class+Slot+Set
   const setGroups = new Map<string, ArmorItem[]>();
   const slotGroups = new Map<string, ArmorItem[]>();
-  const compareGroups = new Map<string, ArmorItem[]>();
 
   for (const item of eligible) {
     const slotKey = `${item.guardianClass}::${item.slot}`;
@@ -528,18 +538,15 @@ export function evaluateArmorVault(
     slotList.push(item);
     slotGroups.set(slotKey, slotList);
 
-    const setKey = `${slotKey}::${item.setName.toLowerCase()}`;
+    const setKey = `${slotKey}::${normalizeSetName(item.setName)}`;
     const setList = setGroups.get(setKey) ?? [];
     setList.push(item);
     setGroups.set(setKey, setList);
-
-    const cmpKey = options.compareAcrossSets ? slotKey : setKey;
-    const cmpList = compareGroups.get(cmpKey) ?? [];
-    cmpList.push(item);
-    compareGroups.set(cmpKey, cmpList);
   }
 
-  // Pass 1: find best dominator for every armor piece (including Legacy 2.0) & record what winners replace
+  // Pass 1: find best dominator for every armor piece (including Legacy 2.0) & record what winners replace.
+  // Kept Armor Sets always compare within their own Class+Slot+Set so another set never deletes a wanted set bonus,
+  // while near-duplicates and dominated rolls inside that same set ARE still compared and sharded.
   const dominatorByInstance = new Map<
     string,
     { item: ArmorItem; diffSummary: string; isNearDuplicate: boolean }
@@ -552,10 +559,13 @@ export function evaluateArmorVault(
   for (const item of eligible) {
     const slotKey = `${item.guardianClass}::${item.slot}`;
     const isLegacyItem = !item.isArmor3 || item.armorTier === 0;
-    // Legacy 2.0 has no set bonus, so always compare it against the full Class+Slot pool (both Legacy 2.0 and Armor 3.0 upgrades)
+    const compareWithinOwnSetOnly =
+      !isLegacyItem && (isItemInKeptSet(item) || !options.compareAcrossSets);
     const peers = isLegacyItem
       ? (slotGroups.get(slotKey) ?? [item])
-      : (compareGroups.get(options.compareAcrossSets ? slotKey : `${slotKey}::${item.setName.toLowerCase()}`) ?? [item]);
+      : compareWithinOwnSetOnly
+        ? (setGroups.get(`${slotKey}::${normalizeSetName(item.setName)}`) ?? [item])
+        : (slotGroups.get(slotKey) ?? [item]);
     const itemMatches = matchesById.get(item.instanceId) ?? [];
 
     let bestDominator: { item: ArmorItem; diffSummary: string; isNearDuplicate: boolean } | null = null;
@@ -603,6 +613,32 @@ export function evaluateArmorVault(
     }
   }
 
+  // For each Class+Slot+Set group belonging to a Kept Set, identify a protected anchor if no surviving roll qualifies on stats+tier alone.
+  const setAnchorIdBySetKey = new Map<string, string>();
+  for (const [setKey, group] of setGroups.entries()) {
+    if (!group.some(isItemInKeptSet)) continue;
+    const surviving = group.filter((p) => !dominatorByInstance.has(p.instanceId));
+    if (surviving.length === 0) continue;
+
+    const alreadyHasNaturalKeeper = surviving.some((p) => {
+      const pRawTotal = rawStatsById.get(p.instanceId)?.total ?? p.stats.total;
+      const pMatches = matchesById.get(p.instanceId) ?? [];
+      const passesTargets = !hasActiveTargets || pMatches.length > 0;
+      const passesArch =
+        options.targetArchetypes.length === 0 ||
+        !options.shardNonTargetArchetypes ||
+        itemMatchesTargetArchetypes(p, options.targetArchetypes);
+      return p.armorTier >= options.minArmorTier && pRawTotal >= options.minBaseTotal && passesTargets && passesArch;
+    });
+
+    if (!alreadyHasNaturalKeeper) {
+      const sorted = [...surviving].sort((a, b) =>
+        outranks(a, b, matchesById.get(a.instanceId) ?? [], matchesById.get(b.instanceId) ?? []) ? -1 : 1
+      );
+      setAnchorIdBySetKey.set(setKey, sorted[0].instanceId);
+    }
+  }
+
   return eligible.map((item) => {
     const rawStats = rawStatsById.get(item.instanceId);
     const matchedTargets = matchesById.get(item.instanceId) ?? [];
@@ -614,10 +650,11 @@ export function evaluateArmorVault(
 
     const pveHealthWarning: string | undefined = undefined;
 
-    const setKey = `${item.guardianClass}::${item.slot}::${item.setName.toLowerCase()}`;
+    const setKey = `${item.guardianClass}::${item.slot}::${normalizeSetName(item.setName)}`;
     const setPeers = setGroups.get(setKey) ?? [item];
-    const isHighPrioritySet = HIGH_PRIORITY_SETS.has(item.setName.toLowerCase());
+    const isKeptSet = isItemInKeptSet(item);
     const isSolePieceInSet = setPeers.length === 1;
+    const isSetAnchor = isSolePieceInSet || setAnchorIdBySetKey.get(setKey) === item.instanceId;
     const isSoleHighTierInSet = setPeers.filter((p) => p.armorTier >= options.minArmorTier).length === 1;
 
     const setCoach = SET_COACH_DESCRIPTIONS[item.setName];
@@ -639,8 +676,8 @@ export function evaluateArmorVault(
     const bestDominator = dominatorByInstance.get(item.instanceId);
     if (bestDominator) {
       const dom = bestDominator.item;
-      const isSameSet = dom.setName.toLowerCase() === item.setName.toLowerCase();
-      if (!isSameSet && options.protectSoleSetPiece && isSolePieceInSet && (item.setBonus || isHighPrioritySet)) {
+      const isSameSet = normalizeSetName(dom.setName) === normalizeSetName(item.setName);
+      if (!isSameSet && options.protectSoleSetPiece && isSolePieceInSet && isKeptSet) {
         return {
           ...item,
           rawStats,
@@ -652,7 +689,7 @@ export function evaluateArmorVault(
           coachHeadline: `Protected ${item.setName} ${item.slot} anchor (even though ${dom.name} scores higher)`,
           coachDetails: [
             ...(targetSummaryLine ? [targetSummaryLine] : []),
-            `Sole ${item.setName} ${item.slot} for ${item.guardianClass}; kept to preserve set bonus despite cross-set comparison.`,
+            `Sole ${item.setName} ${item.slot} for ${item.guardianClass}; kept from your Keep Armor Sets list.`,
             ARCHETYPE_INFO[item.archetype].summary,
             ...setDescLines,
           ],
@@ -689,9 +726,9 @@ export function evaluateArmorVault(
           ...(targetSummaryLine ? [targetSummaryLine] : []),
           isLegacyPiece
             ? `Outclassed in your ${item.guardianClass} ${item.slot} pool by a roll with matching/better stats and tier.`
-            : options.compareAcrossSets
-              ? `Outclassed in your ${item.guardianClass} ${item.slot} pool (cross-set comparison active).`
-              : `Outclassed within your ${item.guardianClass} ${item.slot} ${item.setName} pool.`,
+            : isSameSet
+              ? `Compared within your ${item.guardianClass} ${item.slot} ${item.setName} set pool.`
+              : `Outclassed in your ${item.guardianClass} ${item.slot} pool (cross-set comparison active).`,
           ARCHETYPE_INFO[item.archetype].summary,
           ...setDescLines,
         ],
@@ -703,7 +740,7 @@ export function evaluateArmorVault(
 
     // 4. Multi-Target Stat Matching (player-configured 3-stat targets)
     if (hasActiveTargets && matchedTargets.length === 0) {
-      if (options.protectSoleSetPiece && isSolePieceInSet && (item.setBonus || isHighPrioritySet)) {
+      if (options.protectSoleSetPiece && isKeptSet && isSetAnchor) {
         return {
           ...item,
           rawStats,
@@ -712,9 +749,9 @@ export function evaluateArmorVault(
           matchedTargets,
           replacesItems,
           pveHealthWarning,
-          coachHeadline: `Protected sole ${item.setName} ${item.slot} (off-target ${item.archetype} roll)`,
+          coachHeadline: `Protected ${item.setName} ${item.slot} set anchor (off-target ${item.archetype} roll)`,
           coachDetails: [
-            `Held because "Protect sole set piece" is enabled, though stats don't match your active targets.`,
+            `${item.setName} is in your Keep Armor Sets list — kept for set bonuses even though stats don't match your active 3-stat targets.`,
             ARCHETYPE_INFO[item.archetype].summary,
             ...setDescLines,
           ],
@@ -770,6 +807,26 @@ export function evaluateArmorVault(
       !itemMatchesTargetArchetypes(item, options.targetArchetypes);
 
     if (isOffTargetArchetype) {
+      if (options.protectSoleSetPiece && isKeptSet && isSetAnchor) {
+        return {
+          ...item,
+          rawStats,
+          verdict: 'Keep — Set Bonus Piece',
+          verdictCategory: 'keep',
+          matchedTargets,
+          replacesItems,
+          pveHealthWarning,
+          coachHeadline: `Protected ${item.setName} ${item.slot} set anchor (kept set)`,
+          coachDetails: [
+            `${item.setName} is in your Keep Armor Sets list — kept despite ${item.archetype} archetype filter.`,
+            ARCHETYPE_INFO[item.archetype].summary,
+            ...setDescLines,
+          ],
+          thresholdInsights,
+          score,
+        };
+      }
+
       return {
         ...item,
         rawStats,
@@ -798,7 +855,7 @@ export function evaluateArmorVault(
     const belowTotal = baseTotal < options.minBaseTotal;
 
     if (belowTier || belowTotal) {
-      if (options.protectSoleSetPiece && isSolePieceInSet && (item.setBonus || isHighPrioritySet)) {
+      if (options.protectSoleSetPiece && isKeptSet && isSetAnchor) {
         return {
           ...item,
           rawStats,
@@ -807,10 +864,10 @@ export function evaluateArmorVault(
           matchedTargets,
           replacesItems,
           pveHealthWarning,
-          coachHeadline: `Only ${item.setName} ${item.slot} for your ${item.guardianClass} — hold for set bonus`,
+          coachHeadline: `Best ${item.setName} ${item.slot} for your ${item.guardianClass} — hold for set bonus`,
           coachDetails: [
             ...(targetSummaryLine ? [targetSummaryLine] : []),
-            `Tier ${item.armorTier} (${baseTotal} base) is kept because no higher-tier piece exists in this set/slot yet.`,
+            `Tier ${item.armorTier} (${baseTotal} base) is kept from your Keep Armor Sets list until a higher-tier copy drops.`,
             ARCHETYPE_INFO[item.archetype].summary,
             ...setDescLines,
           ],
@@ -864,7 +921,7 @@ export function evaluateArmorVault(
       };
     }
 
-    if (isSoleHighTierInSet && (item.setBonus || isHighPrioritySet)) {
+    if (isSoleHighTierInSet && isKeptSet) {
       return {
         ...item,
         rawStats,
