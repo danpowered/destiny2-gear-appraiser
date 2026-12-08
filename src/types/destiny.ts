@@ -107,11 +107,13 @@ export interface WeaponItem {
   ammoType: 'Primary' | 'Special' | 'Heavy';
   damageType: 'Kinetic' | 'Stasis' | 'Strand' | 'Solar' | 'Arc' | 'Void';
   power: number;
+  tierType?: 'Legendary' | 'Exotic';
   weaponTier: 1 | 2 | 3 | 4 | 5;
   masterwork: string;
   masterworked: boolean;
   crafted: boolean;
   enhanced: boolean;
+  isFixedRoll?: boolean;
   perkColumns?: WeaponPerkColumn[];
   column3Perks: WeaponPerk[];
   column4Perks: WeaponPerk[];
@@ -228,6 +230,7 @@ export type WeaponVerdict =
   | 'Keep (Community God Roll)'
   | 'Keep (God Roll / Synergy)'
   | 'Keep (Multi-Perk Compression)'
+  | 'Keep (Fixed Roll)'
   | 'PvP Roll'
   | 'Duplicate — Safe to Shard'
   | 'Outclassed Roll — Safe to Shard'

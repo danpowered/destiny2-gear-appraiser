@@ -149,7 +149,7 @@ export function InventoryCleanupView({
         if (q) {
           const allCols = item.perkColumns?.flatMap((c) => c.perks) ?? [...item.column3Perks, ...item.column4Perks];
           const perks = allCols.map((p) => p.name).join(' ');
-          const hay = `${item.name} ${item.weaponType} ${item.damageType} ${item.originTrait ?? ''} ${item.bestGrade ?? ''} ${perks} ${item.verdict} ${(item.cleanupReasons ?? []).join(' ')}`.toLowerCase();
+          const hay = `${item.name} ${item.tierType ?? ''} ${item.isFixedRoll ? 'fixed roll collections' : ''} ${item.weaponType} ${item.damageType} ${item.originTrait ?? ''} ${item.bestGrade ?? ''} ${perks} ${item.verdict} ${(item.cleanupReasons ?? []).join(' ')}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;

@@ -800,18 +800,36 @@ export async function fetchLiveDestinyProfile(accessToken: string): Promise<Guar
         }
       }
 
+      const isExotic = def.tierType === 6;
+      const hasMultiplePerkChoices = perkColumns.some(
+        (col) =>
+          (col.kind === 'barrel' ||
+            col.kind === 'magazine' ||
+            col.kind === 'trait1' ||
+            col.kind === 'trait2') &&
+          col.perks.length > 1
+      );
+      const hasVariations =
+        crafted ||
+        Boolean(def.isCraftable) ||
+        Boolean(def.hasRandomRolls) ||
+        hasMultiplePerkChoices;
+      const isFixedRoll = !hasVariations;
+
       const explicitWeaponTier = typeof inst.gearTier === 'number' ? inst.gearTier : undefined;
       const maxPerksInCol = Math.max(col3Perks.length, col4Perks.length);
       const weaponTier: 1 | 2 | 3 | 4 | 5 =
-        explicitWeaponTier && explicitWeaponTier >= 1 && explicitWeaponTier <= 5
-          ? (explicitWeaponTier as 1 | 2 | 3 | 4 | 5)
-          : maxPerksInCol >= 3
-            ? 5
-            : maxPerksInCol >= 2
-              ? 4
-              : enhanced
-                ? 3
-                : 2;
+        isExotic
+          ? 1
+          : explicitWeaponTier && explicitWeaponTier >= 1 && explicitWeaponTier <= 5
+            ? (explicitWeaponTier as 1 | 2 | 3 | 4 | 5)
+            : maxPerksInCol >= 3
+              ? 5
+              : maxPerksInCol >= 2
+                ? 4
+                : enhanced
+                  ? 3
+                  : 2;
 
       const snapMeta = snapshot.metaByInstance.get(instanceId);
       weapons.push({
@@ -824,11 +842,13 @@ export async function fetchLiveDestinyProfile(accessToken: string): Promise<Guar
         ammoType: AMMO_MAP[def.ammoType ?? 1] ?? 'Primary',
         damageType: DAMAGE_MAP[def.defaultDamageType ?? 1] ?? 'Kinetic',
         power,
+        tierType: isExotic ? 'Exotic' : 'Legendary',
         weaponTier,
         masterwork,
         masterworked,
         crafted,
         enhanced,
+        isFixedRoll: isFixedRoll || undefined,
         perkColumns: perkColumns.length > 0 ? perkColumns : undefined,
         column3Perks: col3Perks,
         column4Perks: col4Perks,

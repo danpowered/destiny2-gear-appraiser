@@ -1311,7 +1311,9 @@ export function evaluateWeaponVault(
 
   for (const weapon of weapons) {
     const key =
-      effectiveOptions.groupBy === 'archetype_element'
+      effectiveOptions.groupBy === 'archetype_element' &&
+      weapon.tierType !== 'Exotic' &&
+      !weapon.isFixedRoll
         ? `${weapon.damageType.toLowerCase()}::${weapon.weaponType.toLowerCase()}`
         : weapon.name.trim().toLowerCase();
     const nameKey = weapon.name.trim().toLowerCase();
@@ -1338,6 +1340,7 @@ export function evaluateWeaponVault(
 
   for (const group of groups.values()) {
     const groupSize = group.length;
+    const isFixedRollGroup = group.every((g) => Boolean(g.weapon.isFixedRoll));
 
     const LOCATION_PRIORITY: Record<WeaponItem['location'], number> = {
       Equipped: 4,
@@ -1347,6 +1350,15 @@ export function evaluateWeaponVault(
     };
 
     const sortedOverall = [...group].sort((a, b) => {
+      if (isFixedRollGroup) {
+        if (b.weapon.power !== a.weapon.power) return b.weapon.power - a.weapon.power;
+        if (b.weapon.masterworked !== a.weapon.masterworked) return b.weapon.masterworked ? 1 : -1;
+        if (b.weapon.locked !== a.weapon.locked) return b.weapon.locked ? 1 : -1;
+        if (LOCATION_PRIORITY[b.weapon.location] !== LOCATION_PRIORITY[a.weapon.location]) {
+          return LOCATION_PRIORITY[b.weapon.location] - LOCATION_PRIORITY[a.weapon.location];
+        }
+        return a.weapon.instanceId.localeCompare(b.weapon.instanceId);
+      }
       const dualA = a.analysis.hasPveSynergy && a.analysis.hasPvpDuelling ? 15 : 0;
       const dualB = b.analysis.hasPveSynergy && b.analysis.hasPvpDuelling ? 15 : 0;
       const scoreA = Math.max(a.analysis.pveScore, a.analysis.pvpScore) + dualA;
@@ -1417,6 +1429,70 @@ export function evaluateWeaponVault(
         Math.max(analysis.pveScore, analysis.pvpScore) +
         (analysis.hasPveSynergy && analysis.hasPvpDuelling ? 15 : 0);
       const belowMinTier = !weapon.crafted && weapon.weaponTier < effectiveOptions.minWeaponTier;
+
+      // Fixed-roll weapons (most Exotics & static Legendaries without perk variations)
+      if (weapon.isFixedRoll) {
+        const fixedScore = weapon.tierType === 'Exotic' ? 84 : 68;
+        const fixedTags =
+          weapon.tierType === 'Exotic'
+            ? ['Exotic', 'Fixed Roll', 'Collections']
+            : ['Fixed Roll', 'Collections'];
+
+        if (groupSize === 1 || weapon.instanceId === bestPrimary.weapon.instanceId) {
+          groupDrafts.push({
+            entry,
+            evaluated: {
+              ...weapon,
+              verdict: 'Keep (Fixed Roll)',
+              verdictCategory: 'keep',
+              duplicateGroupSize: groupSize,
+              roleTags: fixedTags,
+              coachHeadline:
+                groupSize > 1
+                  ? `Highest-Power copy of ${groupSize} (${weapon.power}). Fixed perks — keep one and buy back extras anytime from Collections in your Inventory.`
+                  : 'Fixed perks with no random variations — keep it ready to equip, or dismantle for space and buy it back anytime from Collections in your Inventory.',
+              coachDetails: [
+                'Every copy of this weapon has the exact same perks.',
+                'If you need Vault space later, you can dismantle it safely and reacquire it from Collections in your Inventory.',
+                ...analysis.perkNotes,
+              ],
+              score: fixedScore,
+            },
+          });
+        } else {
+          const keeperLoc = formatWeaponLocation(bestPrimary.weapon);
+          dominatedInGroup.push({
+            instanceId: weapon.instanceId,
+            name: weapon.name,
+            weaponTier: weapon.weaponTier,
+            location: formatWeaponLocation(weapon),
+          });
+          groupDrafts.push({
+            entry,
+            evaluated: {
+              ...weapon,
+              verdict: 'Duplicate — Safe to Shard',
+              verdictCategory: 'shard',
+              duplicateGroupSize: groupSize,
+              betterCopyId: bestPrimary.weapon.instanceId,
+              betterCopyName: bestPrimary.weapon.name,
+              betterCopyLocation: keeperLoc,
+              roleTags: ['Duplicate', 'Collections'],
+              coachHeadline: `Duplicate fixed-roll copy — identical perks to your ${bestPrimary.weapon.name} (${keeperLoc}).`,
+              coachDetails: [
+                'Every copy of this weapon drops with the exact same perks.',
+                'Extra copies are safe to dismantle; you can always buy it back from Collections in your Inventory.',
+                ...analysis.perkNotes,
+              ],
+              cleanupReasons: [
+                `Identical fixed perks to ${bestPrimary.weapon.name} (${keeperLoc}) — reacquirable from Collections in your Inventory`,
+              ],
+              score: Math.max(40, fixedScore - 20),
+            },
+          });
+        }
+        continue;
+      }
 
       // Single copy (not a duplicate)
       if (groupSize === 1) {
@@ -1886,13 +1962,21 @@ export function evaluateWeaponVault(
 
     for (const draft of groupDrafts) {
       const combos = draft.entry.analysis.selectableCombos;
-      const baseEval: EvaluatedWeapon = {
-        ...draft.evaluated,
-        bestGrade: draft.entry.analysis.bestGrade,
-        bestRollScore: draft.entry.analysis.bestRollScore,
-        scoreBreakdown: draft.entry.analysis.scoreBreakdown,
-        selectableCombos: combos.length > 0 ? combos : undefined,
-      };
+      const baseEval: EvaluatedWeapon = draft.evaluated.isFixedRoll
+        ? {
+            ...draft.evaluated,
+            bestGrade: undefined,
+            bestRollScore: undefined,
+            scoreBreakdown: undefined,
+            selectableCombos: undefined,
+          }
+        : {
+            ...draft.evaluated,
+            bestGrade: draft.entry.analysis.bestGrade,
+            bestRollScore: draft.entry.analysis.bestRollScore,
+            scoreBreakdown: draft.entry.analysis.scoreBreakdown,
+            selectableCombos: combos.length > 0 ? combos : undefined,
+          };
       if (draft.entry.weapon.instanceId === bestPrimary.weapon.instanceId && dominatedInGroup.length > 0) {
         results.push({
           ...baseEval,

@@ -23,6 +23,8 @@ export interface CompactItemDef {
     socketCategoryHash: number;
     socketIndexes: number[];
   }>;
+  hasRandomRolls?: boolean;
+  isCraftable?: boolean;
   itemCategoryHashes?: number[];
 }
 
@@ -60,7 +62,7 @@ export interface ManifestBundle {
   itemSets: Record<string, CompactItemSetDef>;
 }
 
-const MANIFEST_SCHEMA_VERSION = 3;
+const MANIFEST_SCHEMA_VERSION = 4;
 const CACHE_DIR = '/tmp/vanguard-vault-manifest';
 const CACHE_FILE = path.join(CACHE_DIR, 'manifest-bundle.json');
 const BUNGIE_BASE = 'https://www.bungie.net';
@@ -160,6 +162,11 @@ async function streamCompactInventoryItems(url: string): Promise<Record<string, 
           socketCategoryHash: sc.socketCategoryHash,
           socketIndexes: sc.socketIndexes ?? [],
         })),
+        hasRandomRolls:
+          itemType === 3 &&
+          Array.isArray(def.sockets?.socketEntries) &&
+          def.sockets.socketEntries.some((se: any) => Boolean(se?.randomizedPlugSetHash)),
+        isCraftable: itemType === 3 && Boolean(def.inventory?.recipeItemHash),
         itemCategoryHashes: def.itemCategoryHashes,
       };
     } catch {

@@ -7,6 +7,7 @@ interface ItemVisualProps {
   seasonIcon?: string;
   name: string;
   kind: 'armor' | 'weapon';
+  tierType?: 'Legendary' | 'Exotic';
   slot?: ArmorSlot;
   damageType?: WeaponItem['damageType'];
   power?: number;
@@ -163,6 +164,7 @@ export function ItemVisual({
   seasonIcon,
   name,
   kind,
+  tierType,
   slot,
   damageType,
   power,
@@ -174,18 +176,26 @@ export function ItemVisual({
   const [imgFailed, setImgFailed] = useState(false);
   const [seasonFailed, setSeasonFailed] = useState(false);
 
-  const frameBorder = masterworked
-    ? 'border-2 border-[#DFC463] shadow-[inset_0_0_0_1px_rgba(0,0,0,0.45)]'
-    : 'border border-white/30 shadow-[inset_0_0_0_1px_rgba(0,0,0,0.45)]';
+  const isExotic = tierType === 'Exotic';
 
-  const bgGradient = isLegacy
-    ? 'bg-gradient-to-br from-[#2B3344] via-[#1C222E] to-[#11151D]'
-    : 'bg-gradient-to-br from-[#412657] via-[#2B193A] to-[#171022]';
+  const frameBorder = isExotic
+    ? masterworked
+      ? 'border-2 border-[#F5DC56] shadow-[inset_0_0_0_1px_rgba(0,0,0,0.45)]'
+      : 'border border-[#E5C158]/80 shadow-[inset_0_0_0_1px_rgba(0,0,0,0.45)]'
+    : masterworked
+      ? 'border-2 border-[#DFC463] shadow-[inset_0_0_0_1px_rgba(0,0,0,0.45)]'
+      : 'border border-white/30 shadow-[inset_0_0_0_1px_rgba(0,0,0,0.45)]';
+
+  const bgGradient = isExotic
+    ? 'bg-gradient-to-br from-[#CEAE33] via-[#9E7C1E] to-[#4E3B0C]'
+    : isLegacy
+      ? 'bg-gradient-to-br from-[#2B3344] via-[#1C222E] to-[#11151D]'
+      : 'bg-gradient-to-br from-[#412657] via-[#2B193A] to-[#171022]';
 
   const sizeClass =
     size === 'lg' ? 'w-[92px] h-[92px]' : size === 'sm' ? 'w-12 h-12' : 'w-14 h-14';
 
-  const clampedTier = Math.max(0, Math.min(5, Math.round(tier)));
+  const clampedTier = isExotic ? 0 : Math.max(0, Math.min(5, Math.round(tier)));
 
   return (
     <div

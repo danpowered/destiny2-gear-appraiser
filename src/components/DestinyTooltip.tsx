@@ -618,13 +618,17 @@ function WeaponTooltipCard({
       ? 'text-emerald-300'
       : item.verdict === 'Keep (Multi-Perk Compression)'
         ? 'text-[#E5A93C]'
-        : item.verdict === 'PvP Roll'
-          ? 'text-sky-400'
-          : isKeep
-            ? 'text-emerald-400'
-            : isReview
-              ? 'text-amber-400'
-              : 'text-rose-400';
+        : item.verdict === 'Keep (Fixed Roll)'
+          ? item.tierType === 'Exotic'
+            ? 'text-[#F5DC56]'
+            : 'text-emerald-400'
+          : item.verdict === 'PvP Roll'
+            ? 'text-sky-400'
+            : isKeep
+              ? 'text-emerald-400'
+              : isReview
+                ? 'text-amber-400'
+                : 'text-rose-400';
 
   const VerdictIcon =
     item.verdict === 'Keep (Community God Roll)'
@@ -638,6 +642,11 @@ function WeaponTooltipCard({
             : isReview
               ? HelpCircle
               : Trash2;
+
+  const isExotic = item.tierType === 'Exotic';
+  const headerBg = isExotic
+    ? 'bg-[#8F6D1E] border-t-2 border-[#E5C158]'
+    : 'bg-[#48295B] border-t-2 border-[#7E4D9B]';
 
   const displayColumns = resolveDisplayColumns(item);
   const compareColumns = compareTo ? resolveDisplayColumns(compareTo) : [];
@@ -674,16 +683,22 @@ function WeaponTooltipCard({
       {/* Destiny 2 Weapon Rarity Header */}
       <TooltipRarityHeader
         name={item.name}
-        subtitle={`${item.damageType} ${item.weaponType} · ${item.ammoType}`}
+        subtitle={`${isExotic ? 'Exotic · ' : ''}${item.damageType} ${item.weaponType} · ${item.ammoType}`}
         power={item.power}
-        tier={item.weaponTier}
-        headerBg="bg-[#48295B] border-t-2 border-[#7E4D9B]"
+        tier={isExotic ? 0 : item.weaponTier}
+        headerBg={headerBg}
       />
 
       {/* Metadata Bar */}
       <div className="px-3.5 py-2 bg-[#0B0E14]/90 border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-2 text-[11px]">
         <div className="flex items-center gap-2 text-slate-300">
-          <span>MW: {item.masterwork}</span>
+          {item.isFixedRoll ? (
+            <span className={isExotic ? 'text-[#F5DC56] font-medium' : 'text-sky-300 font-medium'}>
+              Fixed Roll · Collections
+            </span>
+          ) : (
+            <span>MW: {item.masterwork}</span>
+          )}
           {item.crafted && (
             <>
               <span className="text-slate-600">·</span>
@@ -740,7 +755,8 @@ function WeaponTooltipCard({
         </div>
       </div>
 
-      {/* 2. Top 4 Overall Combinations (Icons Only, All 5 Columns) */}
+      {/* 2. Top Overall Combinations (hidden for fixed-roll weapons without variations) */}
+      {!item.isFixedRoll && (
       <div className="px-3.5 py-2.5 bg-[#0F1420] border-t border-white/[0.08] space-y-2">
         <div className="flex items-center justify-between text-[11px] font-medium text-slate-300">
           <span>
@@ -933,6 +949,7 @@ function WeaponTooltipCard({
           </div>
         )}
       </div>
+      )}
 
       {/* 3. Explanation / Coaching Underneath Combinations */}
       {showCoaching && (
@@ -951,6 +968,14 @@ function WeaponTooltipCard({
           </div>
 
           <p className="text-xs font-medium text-sky-300 leading-snug">{item.coachHeadline}</p>
+
+          {item.isFixedRoll && (
+            <div className="text-[11px] text-sky-200 bg-sky-500/10 border border-sky-400/25 rounded px-2.5 py-1.5 leading-snug">
+              <span className="font-semibold text-sky-300">No perk variations:</span>{' '}
+              Every copy drops with the exact same roll. You can dismantle it for Vault space and buy it back anytime from{' '}
+              <strong className="text-white">Collections</strong> in your Inventory.
+            </div>
+          )}
 
           {item.scoreBreakdown && (
             <p className="text-[11px] text-slate-200 bg-white/[0.04] border border-white/[0.08] rounded px-2.5 py-1.5 leading-snug">

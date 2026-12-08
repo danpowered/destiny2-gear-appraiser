@@ -86,6 +86,7 @@ export function DestinyItemTile({
           seasonIcon={item.seasonIcon}
           name={item.name}
           kind={entry.kind}
+          tierType={item.tierType}
           slot={entry.kind === 'armor' ? entry.item.slot : undefined}
           damageType={entry.kind === 'weapon' ? entry.item.damageType : undefined}
           power={item.power}

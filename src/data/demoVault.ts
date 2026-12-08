@@ -1338,5 +1338,62 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
       characterId: 'char-titan',
       lootedAt: hoursAgo(8),
     },
+    {
+      instanceId: '800501',
+      itemHash: '2907129557',
+      name: 'Sunshot',
+      weaponType: 'Hand Cannon',
+      ammoType: 'Primary',
+      damageType: 'Solar',
+      power: 2042,
+      tierType: 'Exotic',
+      weaponTier: 1,
+      masterwork: 'Exotic Catalyst',
+      masterworked: true,
+      crafted: false,
+      enhanced: false,
+      isFixedRoll: true,
+      perkColumns: [
+        {
+          columnIndex: 1,
+          kind: 'barrel',
+          label: 'Barrel',
+          perks: [
+            { name: 'Chambered Compensator', description: 'Increases stability and recoil control.', column: 1, isActive: true },
+          ],
+        },
+        {
+          columnIndex: 2,
+          kind: 'magazine',
+          label: 'Magazine',
+          perks: [
+            { name: 'Accurized Rounds', description: 'Greatly increases range.', column: 2, isActive: true },
+          ],
+        },
+        {
+          columnIndex: 3,
+          kind: 'trait1',
+          label: 'Trait 1',
+          perks: [
+            { name: 'Sun Blast', description: 'Targets killed with Sunshot explode in Solar energy.', column: 3, isActive: true },
+          ],
+        },
+        {
+          columnIndex: 5,
+          kind: 'stock',
+          label: 'Grip',
+          perks: [
+            { name: 'Textured Grip', description: 'Greatly increases handling speed.', column: 5, isActive: true },
+          ],
+        },
+      ],
+      column3Perks: [
+        { name: 'Sun Blast', description: 'Targets killed with Sunshot explode in Solar energy.', column: 3, isActive: true },
+      ],
+      column4Perks: [],
+      locked: true,
+      location: 'Vault',
+      characterId: 'char-titan',
+    },
   ],
 };
