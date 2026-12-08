@@ -469,8 +469,69 @@ function getColumnPerks(weapon: WeaponItem, kind: 'barrel' | 'magazine' | 'origi
   return [];
 }
 
-function lookupPerk(name: string): PerkMeta | undefined {
-  return PERK_DB[normalizePerk(name)];
+function resolvePerkMeta(
+  name: string,
+  description?: string
+): (PerkMeta & { inferred?: boolean }) | undefined {
+  const known = PERK_DB[normalizePerk(name)];
+  if (known) return known;
+
+  const desc = description?.trim().toLowerCase();
+  if (!desc) return undefined;
+
+  const roles: PerkRole[] = [];
+  let tier = 5;
+
+  const hasVerb =
+    /\b(scorch|ignit|jolt|bolt charge|volatile|weaken|shatter|slow|freeze|threadling|sever|cure|restoration|frost armor|void overshield|radiant)\b/.test(
+      desc
+    );
+  const hasDamage =
+    /\b(bonus damage|increased damage|extra damage|precision damage|explod|detonate|rate of fire|faster charge|draw time)\b/.test(
+      desc
+    );
+  const hasReloadOrEnergy =
+    /\b(reload|refill|overflow|refund|from reserves|magazine|ability energy|grenade|melee|class ability|super energy)\b/.test(
+      desc
+    );
+  const hasPvp =
+    /\b(aim assist|target acquisition|flinch|aim down sights|ready speed|hip-fire|pellet spread)\b/.test(
+      desc
+    ) || (/\b(range|stability|handling)\b/.test(desc) && !hasVerb);
+
+  if (hasVerb) {
+    roles.push('damage_verb');
+    if (/\b(cure|restoration|frost armor|void overshield|sever|weaken|orb)\b/.test(desc)) {
+      roles.push('meta_utility');
+    }
+    tier = 7;
+  } else if (hasDamage) {
+    roles.push('damage_verb');
+    tier = 6.5;
+  }
+
+  if (hasReloadOrEnergy) {
+    roles.push('reload_energy');
+    tier = Math.max(tier, 6);
+  }
+
+  if (hasPvp) {
+    roles.push('pvp_duel');
+    tier = Math.max(tier, 6);
+  }
+
+  if (roles.length === 0) return undefined;
+
+  return {
+    roles,
+    tier,
+    plainEnglish: description!.trim(),
+    inferred: true,
+  };
+}
+
+function lookupPerk(name: string, description?: string): PerkMeta | undefined {
+  return resolvePerkMeta(name, description);
 }
 
 function hasRole(meta: PerkMeta | undefined, role: PerkRole): boolean {
@@ -502,6 +563,7 @@ interface ComboAnalysis {
   bestCommunitySharePct?: number;
   bestGrade: RollGrade;
   bestRollScore: number;
+  scoreBreakdown?: string;
   bestCommunityMatch?: CommunityRollMatch;
   communityPve: boolean;
   communityPvp: boolean;
@@ -537,10 +599,10 @@ function analyzeWeaponPerks(
 
   for (const p3 of c3) {
     const n3 = normalizePerk(p3.name);
-    const m3 = lookupPerk(p3.name);
+    const m3 = lookupPerk(p3.name, p3.description);
     for (const p4 of c4) {
       const n4 = normalizePerk(p4.name);
-      const m4 = lookupPerk(p4.name);
+      const m4 = lookupPerk(p4.name, p4.description);
       const pairKey = `${n3}|${n4}`;
       const reversePairKey = `${n4}|${n3}`;
       const antiSynergy = isAntiSynergyPair(n3, n4);
@@ -753,10 +815,10 @@ function analyzeWeaponPerks(
 
   for (const p3 of c3) {
     const n3 = normalizePerk(p3.name);
-    const m3 = lookupPerk(p3.name);
+    const m3 = resolvePerkMeta(p3.name, p3.description);
     for (const p4 of c4) {
       const n4 = normalizePerk(p4.name);
-      const m4 = lookupPerk(p4.name);
+      const m4 = resolvePerkMeta(p4.name, p4.description);
 
       const pairKey = `${n3}|${n4}`;
       const reversePairKey = `${n4}|${n3}`;
@@ -801,10 +863,16 @@ function analyzeWeaponPerks(
       const hasPve = isPvePair || cmPve;
       const hasPvp = isPvpPair || cmPvp;
 
+      const purePvpPair = hasRole(m3, 'pvp_duel') && hasRole(m4, 'pvp_duel');
+      const leansPvpOnly =
+        purePvpPair ||
+        (hasRole(m3, 'pvp_duel') && !hasRole(m4, 'damage_verb') && !hasRole(m4, 'reload_energy')) ||
+        (hasRole(m4, 'pvp_duel') && !hasRole(m3, 'damage_verb') && !hasRole(m3, 'reload_energy'));
+
       const role: SelectableComboInsight['role'] =
         hasPve && hasPvp
           ? 'PvE + PvP'
-          : hasPvp || hasRole(m3, 'pvp_duel') || hasRole(m4, 'pvp_duel')
+          : hasPvp || leansPvpOnly
             ? 'PvP'
             : hasRole(m3, 'meta_utility') || hasRole(m4, 'meta_utility')
               ? 'Buildcraft'
@@ -942,6 +1010,52 @@ function analyzeWeaponPerks(
               }
             }
 
+            let reasonSummary = '';
+            if (matchingTrash) {
+              reasonSummary = 'Community curators explicitly flag this perk pairing to avoid.';
+            } else if (antiSynergy) {
+              reasonSummary = `${p3.name} and ${p4.name} work against each other, keeping this roll low.`;
+            } else if (isWeakLink) {
+              if (!m3 && !m4) {
+                reasonSummary = 'Neither main trait has strong sandbox synergy yet; Barrel/Mag only add limited credit.';
+              } else if (tier3 <= 4 && tier4 <= 4) {
+                reasonSummary = 'Both main traits are situational, so strong Barrel/Mag perks only give partial credit.';
+              } else {
+                const weakPerk = tier3 <= 4 ? p3.name : p4.name;
+                const strongPerk = tier3 <= 4 ? p4.name : p3.name;
+                reasonSummary = `${weakPerk} is situational and holds back ${strongPerk}; Barrel/Mag only add partial credit.`;
+              }
+            } else if (!isNamedMetaPair && !isPvePair && !isPvpPair) {
+              reasonSummary =
+                'Solid individual perks, but they do not feed into one cohesive PvE or PvP loop.';
+            } else {
+              const coreLoop = isNamedMetaPair
+                ? `Iconic ${role} synergy (${p3.name} + ${p4.name})`
+                : isPvpPair
+                  ? `Consistent PvP duelling pair (${p3.name} + ${p4.name})`
+                  : hasRole(m3, 'reload_energy') && hasRole(m4, 'damage_verb')
+                    ? `Ammo/reload upkeep (${p3.name}) fuels damage (${p4.name})`
+                    : hasRole(m3, 'meta_utility') || hasRole(m4, 'meta_utility')
+                      ? `Buildcraft utility paired with ${p4.name}`
+                      : `Strong ${role} synergy (${p3.name} + ${p4.name})`;
+
+              const supportPhrase =
+                supportPts >= 20
+                  ? 'with top Barrel/Mag support'
+                  : supportPts >= 14
+                    ? 'with solid Barrel/Mag support'
+                    : 'with modest Barrel/Mag support';
+
+              const wishlistPhrase =
+                typeof effectiveSharePct === 'number' && effectiveSharePct > 0
+                  ? `, backed by ${effectiveSharePct}% of wishlist rolls`
+                  : isDilutedFlatGrid && matchingCommunity.length > 0
+                    ? ' (in wishlist flat grid; graded on synergy)'
+                    : '';
+
+              reasonSummary = `${coreLoop}, ${supportPhrase}${wishlistPhrase}.`;
+            }
+
             selectableCombos.push({
               col3Name: p3.name,
               col4Name: p4.name,
@@ -966,6 +1080,7 @@ function analyzeWeaponPerks(
                 matchingCommunity.length > 0 &&
                 (isNamedMetaPair || isPvePair || isPvpPair),
               isDilutedWishlist: isDilutedFlatGrid,
+              reasonSummary,
               tags,
             });
           }
@@ -1001,8 +1116,12 @@ function analyzeWeaponPerks(
     return maxPct;
   })();
 
-  const bestRollScore = selectableCombos[0]?.rollScore ?? (hasCommunityMatch ? 78 : 25);
+  const topCombo = selectableCombos[0];
+  const bestRollScore = topCombo?.rollScore ?? (hasCommunityMatch ? 78 : 25);
   const bestGrade = scoreToRollGrade(bestRollScore);
+  const scoreBreakdown = topCombo?.reasonSummary
+    ? `Best combo ${bestGrade} (${bestRollScore}/100): ${topCombo.reasonSummary}`
+    : undefined;
   // Prevent diluted / anti-synergy wishlist entries from inflating bad rolls to "Keep (Community God Roll)"
   const effectiveHasCommunityMatch = hasCommunityMatch && bestRollScore >= 56;
   const effectiveExactCommunityMatch = hasExactCommunityMatch && bestRollScore >= 62;
@@ -1031,6 +1150,7 @@ function analyzeWeaponPerks(
     bestCommunitySharePct,
     bestGrade,
     bestRollScore,
+    scoreBreakdown,
     bestCommunityMatch: effectiveHasCommunityMatch ? bestCommunityMatch : undefined,
     communityPve: effectiveCommunityPve,
     communityPvp: effectiveCommunityPvp,
@@ -1740,6 +1860,7 @@ export function evaluateWeaponVault(
         ...draft.evaluated,
         bestGrade: draft.entry.analysis.bestGrade,
         bestRollScore: draft.entry.analysis.bestRollScore,
+        scoreBreakdown: draft.entry.analysis.scoreBreakdown,
         selectableCombos: combos.length > 0 ? combos : undefined,
       };
       if (draft.entry.weapon.instanceId === bestPrimary.weapon.instanceId && dominatedInGroup.length > 0) {

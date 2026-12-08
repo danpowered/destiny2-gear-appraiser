@@ -76,6 +76,7 @@ export interface WeaponPerk {
   icon?: string;
   column: 1 | 2 | 3 | 4 | 5;
   isActive?: boolean;
+  isEnhanced?: boolean;
 }
 
 export interface WeaponPerkColumn {
@@ -249,6 +250,7 @@ export interface SelectableComboInsight {
   totalWeaponRules?: number;
   isWishlistMatch: boolean;
   isDilutedWishlist?: boolean;
+  reasonSummary?: string;
   tags: string[];
 }
 
@@ -268,6 +270,7 @@ export interface EvaluatedWeapon extends WeaponItem {
   bestComboLabel?: string;
   bestGrade?: RollGrade;
   bestRollScore?: number;
+  scoreBreakdown?: string;
   bestCommunityMatch?: CommunityRollMatch;
   selectableCombos?: SelectableComboInsight[];
   roleTags: string[];

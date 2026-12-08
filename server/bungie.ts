@@ -707,7 +707,12 @@ export async function fetchLiveDestinyProfile(accessToken: string): Promise<Guar
             continue;
           }
           if (!detectedCatId && catId) detectedCatId = catId;
-          if (lowerName.includes('enhanced')) enhanced = true;
+          const lowerDisp = (pDef.itemTypeDisplayName ?? '').trim().toLowerCase();
+          const isPerkEnhanced =
+            lowerDisp.startsWith('enhanced') ||
+            lowerName.includes('enhanced') ||
+            catId.includes('enhanced');
+          if (isPerkEnhanced) enhanced = true;
           list.push({
             hash: h,
             name: pDef.name,
@@ -715,6 +720,7 @@ export async function fetchLiveDestinyProfile(accessToken: string): Promise<Guar
             icon: pDef.icon ? `https://www.bungie.net${pDef.icon}` : undefined,
             column: columnNumber,
             isActive: Number(h) === Number(activeHash),
+            isEnhanced: isPerkEnhanced || undefined,
           });
         }
         return { perks: list, catId: detectedCatId };

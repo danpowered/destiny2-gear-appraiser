@@ -4,6 +4,7 @@ import {
   ChevronDown,
   ChevronUp,
   Copy,
+  HelpCircle,
   RotateCcw,
   Search,
   SlidersHorizontal,
@@ -100,6 +101,7 @@ export function InventoryCleanupView({
   const [setFilter, setSetFilter] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [showThresholds, setShowThresholds] = useState(true);
+  const [showRulesExplain, setShowRulesExplain] = useState(false);
   const [showBulkConfirm, setShowBulkConfirm] = useState(false);
   const [copiedDimQuery, setCopiedDimQuery] = useState(false);
 
@@ -414,9 +416,20 @@ export function InventoryCleanupView({
       {showThresholds && (
         <section className="bg-[#131722] border border-white/10 rounded-lg p-4 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3 pb-2.5 border-b border-white/[0.07]">
-            <span className="text-xs font-semibold text-slate-200">
-              Comparison Thresholds &amp; Archetype Targeting
-            </span>
+            <div className="flex items-center gap-2.5">
+              <span className="text-xs font-semibold text-slate-200">
+                Comparison Thresholds &amp; Archetype Targeting
+              </span>
+              <button
+                type="button"
+                aria-expanded={showRulesExplain}
+                onClick={() => setShowRulesExplain((v) => !v)}
+                className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] rounded border border-white/10 bg-[#0B0E14] text-sky-300 hover:border-sky-400/50 transition-colors cursor-pointer"
+              >
+                <HelpCircle className="w-3 h-3" />
+                <span>{showRulesExplain ? 'Hide explanation' : 'Explain settings & ratings'}</span>
+              </button>
+            </div>
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-[11px] text-slate-400 mr-1">Presets:</span>
               <button
@@ -458,10 +471,41 @@ export function InventoryCleanupView({
             </div>
           </div>
 
+          {showRulesExplain && (
+            <div className="bg-[#0B0E14] border border-sky-500/25 rounded-lg p-3.5 grid grid-cols-1 md:grid-cols-2 gap-3.5 text-[11px] text-slate-300 leading-relaxed">
+              <div className="space-y-1.5">
+                <div className="font-semibold text-sky-300">How Weapon Roll Grades (F- to S+) Work</div>
+                <p className="text-slate-400">
+                  <strong className="text-slate-200">1. Main Traits (~50%):</strong> Pairs that feed each other (like Ammo/Reload + Damage or Subclass Verbs) score highest. Weak or conflicting traits cap the roll at D/F.
+                </p>
+                <p className="text-slate-400">
+                  <strong className="text-slate-200">2. Barrel, Mag &amp; Origin (~25%):</strong> Strong support perks lift synergistic traits into A/S+, but cannot carry a weak trait pair.
+                </p>
+                <p className="text-slate-400">
+                  <strong className="text-slate-200">3. Community Wishlist (WL %):</strong> Checks DIM’s curated <code className="text-sky-300">voltron.txt</code>. <strong className="text-slate-200">WL %</strong> is the share of curator rules for that gun—not Light.gg’s global player ownership %.
+                </p>
+              </div>
+              <div className="space-y-1.5">
+                <div className="font-semibold text-[#E5A93C]">How Cleanup Settings Decide Keep vs. Dismantle</div>
+                <p className="text-slate-400">
+                  <strong className="text-slate-200">Weapons:</strong> Keeps your best roll per group (plus a separate PvP roll if enabled). Extra copies are marked <strong className="text-rose-300">Safe to Dismantle</strong> if all perks are already covered on a keeper, or if their top combo grades below <strong className="text-slate-200">{weaponOptions.minReviewGrade}</strong>.
+                </p>
+                <p className="text-slate-400">
+                  <strong className="text-slate-200">Armor:</strong> Uses Pareto comparison—an armor piece is only Safe to Shard if another piece of equal/higher tier beats or ties it across your prioritized stats (within <strong className="text-slate-200">{armorOptions.statTolerance === 0 ? 'Strict' : `±${armorOptions.statTolerance}`}</strong> tolerance).
+                </p>
+              </div>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
             {/* Weapon Thinning Controls (Left) */}
             <div className="bg-[#0B0E14] border border-white/[0.08] rounded-lg p-3.5 space-y-3">
-              <div className="text-xs font-semibold text-sky-300">Weapon Thinning Rules</div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-sky-300">Weapon Thinning Rules</span>
+                <span className="text-[10.5px] text-slate-500">
+                  Keeps best roll per group; reviews {weaponOptions.minReviewGrade}+ extras
+                </span>
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <div className="text-[11px] text-slate-400">Duplicate Grouping</div>
@@ -491,6 +535,11 @@ export function InventoryCleanupView({
                       Type + Element
                     </button>
                   </div>
+                  <p className="text-[10px] text-slate-500 leading-snug">
+                    {weaponOptions.groupBy === 'name'
+                      ? 'Compares copies of the exact same weapon.'
+                      : 'Compares weapons sharing frame & element (e.g., Arc LMGs).'}
+                  </p>
                 </div>
 
                 <div className="space-y-1.5">
@@ -516,6 +565,9 @@ export function InventoryCleanupView({
                       </button>
                     ))}
                   </div>
+                  <p className="text-[10px] text-slate-500 leading-snug">
+                    Prefers T{weaponOptions.minWeaponTier}+ / Crafted rolls over lower-tier drops.
+                  </p>
                 </div>
               </div>
 
@@ -552,60 +604,84 @@ export function InventoryCleanupView({
                     </button>
                   ))}
                 </div>
+                <p className="text-[10px] text-slate-500 leading-snug">
+                  Unique extra copies graded <strong className="text-slate-300">{weaponOptions.minReviewGrade}+</strong> stay in Needs Review; weaker duplicates go to Safe to Dismantle.
+                </p>
               </div>
 
-              <div className="flex flex-wrap gap-4 pt-1 text-[11px]">
-                <label className="inline-flex items-center gap-1.5 text-slate-300 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={weaponOptions.useCommunityWishlist}
-                    onChange={(e) =>
-                      onWeaponOptionsChange({
-                        ...weaponOptions,
-                        useCommunityWishlist: e.target.checked,
-                      })
-                    }
-                    className="rounded accent-emerald-400"
-                  />
-                  <span>Use Community Wishlist (voltron.txt)</span>
-                </label>
+              <div className="space-y-1.5 pt-1">
+                <div className="flex flex-wrap gap-4 text-[11px]">
+                  <label
+                    className="inline-flex items-center gap-1.5 text-slate-300 cursor-pointer select-none"
+                    title="Boosts combos recommended by DIM's community wishlist (voltron.txt)"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={weaponOptions.useCommunityWishlist}
+                      onChange={(e) =>
+                        onWeaponOptionsChange({
+                          ...weaponOptions,
+                          useCommunityWishlist: e.target.checked,
+                        })
+                      }
+                      className="rounded accent-emerald-400"
+                    />
+                    <span>Use Community Wishlist (voltron.txt)</span>
+                  </label>
 
-                <label className="inline-flex items-center gap-1.5 text-slate-300 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={weaponOptions.keepSeparatePvpRoll}
-                    onChange={(e) =>
-                      onWeaponOptionsChange({
-                        ...weaponOptions,
-                        keepSeparatePvpRoll: e.target.checked,
-                      })
-                    }
-                    className="rounded accent-sky-400"
-                  />
-                  <span>Keep separate PvP copy</span>
-                </label>
+                  <label
+                    className="inline-flex items-center gap-1.5 text-slate-300 cursor-pointer select-none"
+                    title="Protects your best PvP roll separately if your top keeper only covers PvE"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={weaponOptions.keepSeparatePvpRoll}
+                      onChange={(e) =>
+                        onWeaponOptionsChange({
+                          ...weaponOptions,
+                          keepSeparatePvpRoll: e.target.checked,
+                        })
+                      }
+                      className="rounded accent-sky-400"
+                    />
+                    <span>Keep separate PvP copy</span>
+                  </label>
 
-                <label className="inline-flex items-center gap-1.5 text-slate-300 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={weaponOptions.shardNeedsReview}
-                    onChange={(e) =>
-                      onWeaponOptionsChange({
-                        ...weaponOptions,
-                        shardNeedsReview: e.target.checked,
-                      })
-                    }
-                    className="rounded accent-rose-400"
-                  />
-                  <span>Flag off-meta singletons</span>
-                </label>
+                  <label
+                    className="inline-flex items-center gap-1.5 text-slate-300 cursor-pointer select-none"
+                    title="Moves lone copies with no strong PvE/PvP synergy or wishlist match into Safe to Dismantle"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={weaponOptions.shardNeedsReview}
+                      onChange={(e) =>
+                        onWeaponOptionsChange({
+                          ...weaponOptions,
+                          shardNeedsReview: e.target.checked,
+                        })
+                      }
+                      className="rounded accent-rose-400"
+                    />
+                    <span>Flag off-meta singletons</span>
+                  </label>
+                </div>
+                <p className="text-[10px] text-slate-500 leading-snug">
+                  {weaponOptions.shardNeedsReview
+                    ? 'Lone rolls without strong synergy or wishlist matches are marked Safe to Dismantle.'
+                    : 'Lone copies without synergy stay safely in Needs Review so you never accidentally shard a 1-of-1.'}
+                </p>
               </div>
             </div>
 
             {/* Armor Thresholds & Target Archetypes (Right) */}
             <div className="bg-[#0B0E14] border border-white/[0.08] rounded-lg p-3.5 space-y-3">
-              <div className="text-xs font-semibold text-[#E5A93C]">
-                Armor Thresholds &amp; Target Archetypes
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-[#E5A93C]">
+                  Armor Thresholds &amp; Target Archetypes
+                </span>
+                <span className="text-[10.5px] text-slate-500">
+                  Keeps stat-dominant &amp; target-set pieces
+                </span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="space-y-1">
@@ -634,6 +710,11 @@ export function InventoryCleanupView({
                     }
                     className="w-full accent-sky-400 cursor-pointer"
                   />
+                  <p className="text-[10px] text-slate-500 leading-snug">
+                    {armorOptions.statTolerance === 0
+                      ? 'Shards only if strictly worse in every stat.'
+                      : `Shards near-duplicates within ±${armorOptions.statTolerance} pts.`}
+                  </p>
                 </div>
 
                 <div className="space-y-1">
@@ -660,6 +741,9 @@ export function InventoryCleanupView({
                     }
                     className="w-full accent-sky-400 cursor-pointer"
                   />
+                  <p className="text-[10px] text-slate-500 leading-snug">
+                    Minimum stat total before flagging as low-roll.
+                  </p>
                 </div>
 
                 <div className="space-y-1">
@@ -687,6 +771,9 @@ export function InventoryCleanupView({
                       </button>
                     ))}
                   </div>
+                  <p className="text-[10px] text-slate-500 leading-snug">
+                    Flags drops below Tier {armorOptions.minArmorTier} if superseded.
+                  </p>
                 </div>
               </div>
 
@@ -729,57 +816,64 @@ export function InventoryCleanupView({
                   )}
                 </div>
 
-                <div className="flex flex-wrap gap-4 pt-1 text-[11px]">
-                  <label className="inline-flex items-center gap-1.5 text-slate-300 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={armorOptions.shardNonTargetArchetypes}
-                      disabled={armorOptions.targetArchetypes.length === 0}
-                      onChange={(e) =>
-                        onArmorOptionsChange({
-                          ...armorOptions,
-                          shardNonTargetArchetypes: e.target.checked,
-                        })
-                      }
-                      className="rounded accent-rose-400 disabled:opacity-40"
-                    />
-                    <span className={armorOptions.targetArchetypes.length === 0 ? 'text-slate-500' : ''}>
-                      Shard non-target archetypes
-                    </span>
-                  </label>
+                <div className="space-y-1.5 pt-1">
+                  <div className="flex flex-wrap gap-4 text-[11px]">
+                    <label className="inline-flex items-center gap-1.5 text-slate-300 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={armorOptions.shardNonTargetArchetypes}
+                        disabled={armorOptions.targetArchetypes.length === 0}
+                        onChange={(e) =>
+                          onArmorOptionsChange({
+                            ...armorOptions,
+                            shardNonTargetArchetypes: e.target.checked,
+                          })
+                        }
+                        className="rounded accent-rose-400 disabled:opacity-40"
+                      />
+                      <span className={armorOptions.targetArchetypes.length === 0 ? 'text-slate-500' : ''}>
+                        Shard non-target archetypes
+                      </span>
+                    </label>
 
-                  <label className="inline-flex items-center gap-1.5 text-slate-300 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={armorOptions.compareAcrossSets}
-                      onChange={(e) =>
-                        onArmorOptionsChange({
-                          ...armorOptions,
-                          compareAcrossSets: e.target.checked,
-                        })
-                      }
-                      className="rounded accent-sky-400"
-                    />
-                    <span>Compare across sets</span>
-                  </label>
+                    <label className="inline-flex items-center gap-1.5 text-slate-300 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={armorOptions.compareAcrossSets}
+                        onChange={(e) =>
+                          onArmorOptionsChange({
+                            ...armorOptions,
+                            compareAcrossSets: e.target.checked,
+                          })
+                        }
+                        className="rounded accent-sky-400"
+                      />
+                      <span>Compare across sets</span>
+                    </label>
 
-                  <label
-                    className="inline-flex items-center gap-1.5 text-slate-300 cursor-pointer select-none"
-                    title="Protect at least the best/sole piece per slot for each set in your Keep Armor Sets list, even when stats or cross-set comparisons wouldn't keep it"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={armorOptions.protectSoleSetPiece}
-                      onChange={(e) =>
-                        onArmorOptionsChange({
-                          ...armorOptions,
-                          protectSoleSetPiece: e.target.checked,
-                        })
-                      }
-                      className="rounded accent-emerald-400"
-                    />
-                    <span>Protect kept set anchors</span>
-                  </label>
+                    <label
+                      className="inline-flex items-center gap-1.5 text-slate-300 cursor-pointer select-none"
+                      title="Protect at least the best/sole piece per slot for each set in your Keep Armor Sets list, even when stats or cross-set comparisons wouldn't keep it"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={armorOptions.protectSoleSetPiece}
+                        onChange={(e) =>
+                          onArmorOptionsChange({
+                            ...armorOptions,
+                            protectSoleSetPiece: e.target.checked,
+                          })
+                        }
+                        className="rounded accent-emerald-400"
+                      />
+                      <span>Protect kept set anchors</span>
+                    </label>
+                  </div>
+                  <p className="text-[10px] text-slate-500 leading-snug">
+                    {armorOptions.compareAcrossSets
+                      ? 'Compares stats across different armor sets too (kept set anchors stay protected if checked).'
+                      : 'Only compares pieces within the same armor set so set bonuses never get overwritten.'}
+                  </p>
                 </div>
               </div>
             </div>

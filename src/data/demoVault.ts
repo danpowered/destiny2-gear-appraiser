@@ -531,8 +531,8 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
           kind: 'trait1',
           label: 'Trait 1',
           perks: [
-            { name: 'Eddy Current', description: 'Sprinting or Amplified boosts reload.', column: 3, isActive: true },
-            { name: 'Stats for All', description: 'Hitting 3 targets boosts all weapon stats.', column: 3 },
+            { name: 'Eddy Current', description: 'Sprinting or Amplified boosts reload.', column: 3, isActive: true, isEnhanced: true },
+            { name: 'Stats for All', description: 'Hitting 3 targets boosts all weapon stats.', column: 3, isEnhanced: true },
           ],
         },
         {
@@ -540,8 +540,8 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
           kind: 'trait2',
           label: 'Trait 2',
           perks: [
-            { name: 'Jolting Feedback', description: 'Sustained hits apply Arc Jolt.', column: 4, isActive: true },
-            { name: 'Frenzy', description: 'Extended combat boosts damage and reload.', column: 4 },
+            { name: 'Jolting Feedback', description: 'Sustained hits apply Arc Jolt.', column: 4, isActive: true, isEnhanced: true },
+            { name: 'Frenzy', description: 'Extended combat boosts damage and reload.', column: 4, isEnhanced: true },
           ],
         },
         {
@@ -554,12 +554,12 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
         },
       ],
       column3Perks: [
-        { name: 'Eddy Current', description: 'Sprinting or Amplified boosts reload.', column: 3, isActive: true },
-        { name: 'Stats for All', description: 'Hitting 3 targets boosts all weapon stats.', column: 3 },
+        { name: 'Eddy Current', description: 'Sprinting or Amplified boosts reload.', column: 3, isActive: true, isEnhanced: true },
+        { name: 'Stats for All', description: 'Hitting 3 targets boosts all weapon stats.', column: 3, isEnhanced: true },
       ],
       column4Perks: [
-        { name: 'Jolting Feedback', description: 'Sustained hits apply Arc Jolt.', column: 4, isActive: true },
-        { name: 'Frenzy', description: 'Extended combat boosts damage and reload.', column: 4 },
+        { name: 'Jolting Feedback', description: 'Sustained hits apply Arc Jolt.', column: 4, isActive: true, isEnhanced: true },
+        { name: 'Frenzy', description: 'Extended combat boosts damage and reload.', column: 4, isEnhanced: true },
       ],
       originTrait: 'Dark Ether Reaper',
       communityMatches: [
@@ -738,8 +738,8 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
           kind: 'barrel',
           label: 'Barrel',
           perks: [
-            { name: 'Arrowhead Brake', description: 'Greatly controls recoil and increases handling.', column: 1, isActive: true },
-            { name: 'Smallbore', description: 'Increases range and stability.', column: 1 },
+            { name: 'Arrowhead Brake', description: 'Greatly controls recoil and increases handling.', column: 1, isActive: true, isEnhanced: true },
+            { name: 'Smallbore', description: 'Increases range and stability.', column: 1, isEnhanced: true },
           ],
         },
         {
@@ -747,8 +747,8 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
           kind: 'magazine',
           label: 'Magazine',
           perks: [
-            { name: 'Ricochet Rounds', description: 'Increases stability and range.', column: 2, isActive: true },
-            { name: 'Appended Mag', description: 'Increases magazine size.', column: 2 },
+            { name: 'Ricochet Rounds', description: 'Increases stability and range.', column: 2, isActive: true, isEnhanced: true },
+            { name: 'Appended Mag', description: 'Increases magazine size.', column: 2, isEnhanced: true },
           ],
         },
         {
@@ -756,9 +756,9 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
           kind: 'trait1',
           label: 'Trait 1',
           perks: [
-            { name: 'Heal Clip', description: 'Reloading after a kill grants Cure.', column: 3, isActive: true },
-            { name: 'Demolitionist', description: 'Kills generate grenade energy.', column: 3 },
-            { name: 'Lone Wolf', description: 'Boosts aim assist and airborne stats.', column: 3 },
+            { name: 'Heal Clip', description: 'Reloading after a kill grants Cure.', column: 3, isActive: true, isEnhanced: true },
+            { name: 'Demolitionist', description: 'Kills generate grenade energy.', column: 3, isEnhanced: true },
+            { name: 'Lone Wolf', description: 'Boosts aim assist and airborne stats.', column: 3, isEnhanced: true },
           ],
         },
         {
@@ -766,9 +766,9 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
           kind: 'trait2',
           label: 'Trait 2',
           perks: [
-            { name: 'Incandescent', description: 'Solar kills spread Scorch.', column: 4, isActive: true },
-            { name: 'Chaos Reshaped', description: 'Combat stacks damage and healing.', column: 4 },
-            { name: 'Target Lock', description: 'Sustained hits raise damage.', column: 4 },
+            { name: 'Incandescent', description: 'Solar kills spread Scorch.', column: 4, isActive: true, isEnhanced: true },
+            { name: 'Chaos Reshaped', description: 'Combat stacks damage and healing.', column: 4, isEnhanced: true },
+            { name: 'Target Lock', description: 'Sustained hits raise damage.', column: 4, isEnhanced: true },
           ],
         },
         {
@@ -776,20 +776,20 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
           kind: 'origin',
           label: 'Origin',
           perks: [
-            { name: 'Bray Legacy', description: 'Dealing damage generates ability energy.', column: 5, isActive: true },
-            { name: 'Veist Stinger', description: 'Damaging targets has a chance to refill mag.', column: 5 },
+            { name: 'Bray Legacy', description: 'Dealing damage generates ability energy.', column: 5, isActive: true, isEnhanced: true },
+            { name: 'Veist Stinger', description: 'Damaging targets has a chance to refill mag.', column: 5, isEnhanced: true },
           ],
         },
       ],
       column3Perks: [
-        { name: 'Heal Clip', description: 'Reloading after a kill grants Cure.', column: 3, isActive: true },
-        { name: 'Demolitionist', description: 'Kills generate grenade energy.', column: 3 },
-        { name: 'Lone Wolf', description: 'Boosts aim assist and airborne stats.', column: 3 },
+        { name: 'Heal Clip', description: 'Reloading after a kill grants Cure.', column: 3, isActive: true, isEnhanced: true },
+        { name: 'Demolitionist', description: 'Kills generate grenade energy.', column: 3, isEnhanced: true },
+        { name: 'Lone Wolf', description: 'Boosts aim assist and airborne stats.', column: 3, isEnhanced: true },
       ],
       column4Perks: [
-        { name: 'Incandescent', description: 'Solar kills spread Scorch.', column: 4, isActive: true },
-        { name: 'Chaos Reshaped', description: 'Combat stacks damage and healing.', column: 4 },
-        { name: 'Target Lock', description: 'Sustained hits raise damage.', column: 4 },
+        { name: 'Incandescent', description: 'Solar kills spread Scorch.', column: 4, isActive: true, isEnhanced: true },
+        { name: 'Chaos Reshaped', description: 'Combat stacks damage and healing.', column: 4, isEnhanced: true },
+        { name: 'Target Lock', description: 'Sustained hits raise damage.', column: 4, isEnhanced: true },
       ],
       originTrait: 'Bray Legacy',
       wishlistTotalRules: 50,
@@ -928,8 +928,8 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
           kind: 'trait1',
           label: 'Trait 1',
           perks: [
-            { name: 'Rimestealer', description: 'Shattering crystals grants Frost Armor.', column: 3, isActive: true },
-            { name: 'Outlaw', description: 'Precision kills boost reload.', column: 3 },
+            { name: 'Rimestealer', description: 'Shattering crystals grants Frost Armor.', column: 3, isActive: true, isEnhanced: true },
+            { name: 'Outlaw', description: 'Precision kills boost reload.', column: 3, isEnhanced: true },
           ],
         },
         {
@@ -937,8 +937,8 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
           kind: 'trait2',
           label: 'Trait 2',
           perks: [
-            { name: 'Headstone', description: 'Precision kills spawn a Stasis crystal.', column: 4, isActive: true },
-            { name: 'Frenzy', description: 'Extended combat boosts damage.', column: 4 },
+            { name: 'Headstone', description: 'Precision kills spawn a Stasis crystal.', column: 4, isActive: true, isEnhanced: true },
+            { name: 'Frenzy', description: 'Extended combat boosts damage.', column: 4, isEnhanced: true },
           ],
         },
         {
@@ -951,12 +951,12 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
         },
       ],
       column3Perks: [
-        { name: 'Rimestealer', description: 'Shattering crystals grants Frost Armor.', column: 3, isActive: true },
-        { name: 'Outlaw', description: 'Precision kills boost reload.', column: 3 },
+        { name: 'Rimestealer', description: 'Shattering crystals grants Frost Armor.', column: 3, isActive: true, isEnhanced: true },
+        { name: 'Outlaw', description: 'Precision kills boost reload.', column: 3, isEnhanced: true },
       ],
       column4Perks: [
-        { name: 'Headstone', description: 'Precision kills spawn a Stasis crystal.', column: 4, isActive: true },
-        { name: 'Frenzy', description: 'Extended combat boosts damage.', column: 4 },
+        { name: 'Headstone', description: 'Precision kills spawn a Stasis crystal.', column: 4, isActive: true, isEnhanced: true },
+        { name: 'Frenzy', description: 'Extended combat boosts damage.', column: 4, isEnhanced: true },
       ],
       originTrait: 'Roar of Battle',
       communityMatches: [
@@ -1012,7 +1012,7 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
           kind: 'trait1',
           label: 'Trait 1',
           perks: [
-            { name: 'Keep Away', description: 'Long-range distance grants Range & reload.', column: 3, isActive: true },
+            { name: 'Keep Away', description: 'Long-range distance grants Range & reload.', column: 3, isActive: true, isEnhanced: true },
           ],
         },
         {
@@ -1020,7 +1020,7 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
           kind: 'trait2',
           label: 'Trait 2',
           perks: [
-            { name: 'Opening Shot', description: 'Boosts range and accuracy on initial shot.', column: 4, isActive: true },
+            { name: 'Opening Shot', description: 'Boosts range and accuracy on initial shot.', column: 4, isActive: true, isEnhanced: true },
           ],
         },
         {
@@ -1033,10 +1033,10 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
         },
       ],
       column3Perks: [
-        { name: 'Keep Away', description: 'Long-range distance grants Range & reload.', column: 3, isActive: true },
+        { name: 'Keep Away', description: 'Long-range distance grants Range & reload.', column: 3, isActive: true, isEnhanced: true },
       ],
       column4Perks: [
-        { name: 'Opening Shot', description: 'Boosts range and accuracy on initial shot.', column: 4, isActive: true },
+        { name: 'Opening Shot', description: 'Boosts range and accuracy on initial shot.', column: 4, isActive: true, isEnhanced: true },
       ],
       originTrait: 'Roar of Battle',
       communityMatches: [
@@ -1158,7 +1158,7 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
           kind: 'trait1',
           label: 'Trait 1',
           perks: [
-            { name: 'Reconstruction', description: 'Auto-reloads up to 2x mag size.', column: 3, isActive: true },
+            { name: 'Reconstruction', description: 'Auto-reloads up to 2x mag size.', column: 3, isActive: true, isEnhanced: true },
           ],
         },
         {
@@ -1166,7 +1166,7 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
           kind: 'trait2',
           label: 'Trait 2',
           perks: [
-            { name: 'Bait and Switch', description: '3-weapon hits grant +30% damage.', column: 4, isActive: true },
+            { name: 'Bait and Switch', description: '3-weapon hits grant +30% damage.', column: 4, isActive: true, isEnhanced: true },
           ],
         },
         {
@@ -1179,10 +1179,10 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
         },
       ],
       column3Perks: [
-        { name: 'Reconstruction', description: 'Auto-reloads up to 2x mag size.', column: 3, isActive: true },
+        { name: 'Reconstruction', description: 'Auto-reloads up to 2x mag size.', column: 3, isActive: true, isEnhanced: true },
       ],
       column4Perks: [
-        { name: 'Bait and Switch', description: '3-weapon hits grant +30% damage.', column: 4, isActive: true },
+        { name: 'Bait and Switch', description: '3-weapon hits grant +30% damage.', column: 4, isActive: true, isEnhanced: true },
       ],
       originTrait: 'Explosive Pact',
       communityMatches: [
@@ -1236,7 +1236,7 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
           kind: 'trait1',
           label: 'Trait 1',
           perks: [
-            { name: 'Eddy Current', description: 'Sprinting or Amplified boosts reload.', column: 3, isActive: true },
+            { name: 'Eddy Current', description: 'Sprinting or Amplified boosts reload.', column: 3, isActive: true, isEnhanced: true },
           ],
         },
         {
@@ -1244,7 +1244,7 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
           kind: 'trait2',
           label: 'Trait 2',
           perks: [
-            { name: 'Jolting Feedback', description: 'Sustained hits apply Arc Jolt.', column: 4, isActive: true },
+            { name: 'Jolting Feedback', description: 'Sustained hits apply Arc Jolt.', column: 4, isActive: true, isEnhanced: true },
           ],
         },
         {
@@ -1257,10 +1257,10 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
         },
       ],
       column3Perks: [
-        { name: 'Eddy Current', description: 'Sprinting or Amplified boosts reload.', column: 3, isActive: true },
+        { name: 'Eddy Current', description: 'Sprinting or Amplified boosts reload.', column: 3, isActive: true, isEnhanced: true },
       ],
       column4Perks: [
-        { name: 'Jolting Feedback', description: 'Sustained hits apply Arc Jolt.', column: 4, isActive: true },
+        { name: 'Jolting Feedback', description: 'Sustained hits apply Arc Jolt.', column: 4, isActive: true, isEnhanced: true },
       ],
       originTrait: 'Dark Ether Reaper',
       locked: true,

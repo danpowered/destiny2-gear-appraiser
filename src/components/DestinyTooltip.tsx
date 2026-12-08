@@ -432,22 +432,34 @@ function FallbackPerkGlyph({
   );
 }
 
+function isPerkEnhanced(perk: WeaponPerk): boolean {
+  return Boolean(perk.isEnhanced || /^enhanced\s+/i.test(perk.name));
+}
+
 function PerkSocketBadge({
   perk,
   kind,
   isDiff,
+  forceBlue = false,
   size = 'md',
 }: {
   perk: WeaponPerk;
   kind: WeaponColumnKind;
   isDiff?: boolean;
+  forceBlue?: boolean;
   size?: 'md' | 'combo' | 'sm';
 }) {
   const [failed, setFailed] = useState(false);
+  const enhanced = isPerkEnhanced(perk);
+  const showBlue = forceBlue || perk.isActive;
 
-  const socketStyle = perk.isActive
-    ? 'bg-[#286399] border-[#66B7F9] shadow-[0_0_8px_rgba(102,183,249,0.28)]'
-    : 'bg-[#192030] border-white/25';
+  const socketStyle = showBlue
+    ? enhanced
+      ? 'bg-[#286399] border-[#F5C542]/90 shadow-[0_0_8px_rgba(245,197,66,0.32)]'
+      : 'bg-[#286399] border-[#66B7F9] shadow-[0_0_8px_rgba(102,183,249,0.28)]'
+    : enhanced
+      ? 'bg-[#192030] border-[#E5A93C]/60'
+      : 'bg-[#192030] border-white/25';
 
   const diffRing = isDiff ? 'ring-2 ring-emerald-400/85 ring-offset-1 ring-offset-[#121724]' : '';
 
@@ -455,29 +467,73 @@ function PerkSocketBadge({
     size === 'sm'
       ? 'w-[18px] h-[18px]'
       : size === 'combo'
-        ? 'w-[22px] h-[22px]'
+        ? 'w-[30px] h-[30px] sm:w-8 sm:h-8'
         : 'w-9 h-9 sm:w-10 sm:h-10';
   const imgSize =
-    size === 'sm' ? 'w-3.5 h-3.5' : size === 'combo' ? 'w-4 h-4' : 'w-7 h-7 sm:w-8 sm:h-8';
+    size === 'sm'
+      ? 'w-3.5 h-3.5'
+      : size === 'combo'
+        ? 'w-5 h-5 sm:w-6 sm:h-6'
+        : 'w-7 h-7 sm:w-8 sm:h-8';
   const svgSize =
-    size === 'sm' ? 'w-3 h-3' : size === 'combo' ? 'w-3.5 h-3.5' : 'w-5 h-5 sm:w-[22px] sm:h-[22px]';
+    size === 'sm'
+      ? 'w-3 h-3'
+      : size === 'combo'
+        ? 'w-4 h-4 sm:w-[18px] sm:h-[18px]'
+        : 'w-5 h-5 sm:w-[22px] sm:h-[22px]';
+  const arrowClass =
+    size === 'sm'
+      ? 'w-2 h-1.5 -top-[3px]'
+      : size === 'combo'
+        ? 'w-2.5 h-2 -top-[4px]'
+        : 'w-3 h-2.5 -top-[5px]';
+
+  const label = enhanced && !/^enhanced\s+/i.test(perk.name) ? `${perk.name} (Enhanced)` : perk.name;
 
   return (
     <span
-      className={`${outerSize} rounded-full shrink-0 border flex items-center justify-center overflow-hidden ${socketStyle} ${diffRing}`}
-      title={perk.name}
-      aria-label={perk.name}
+      className={`${outerSize} relative inline-flex items-center justify-center shrink-0 rounded-full`}
+      title={label}
+      aria-label={label}
     >
-      {perk.icon && !failed ? (
-        <img
-          src={perk.icon}
-          alt={perk.name}
-          referrerPolicy="no-referrer"
-          onError={() => setFailed(true)}
-          className={`${imgSize} object-contain brightness-110`}
-        />
-      ) : (
-        <FallbackPerkGlyph kind={kind} name={perk.name} className={svgSize} />
+      <span
+        className={`w-full h-full rounded-full border relative flex items-center justify-center overflow-hidden ${socketStyle} ${diffRing}`}
+      >
+        {enhanced && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-[62%] bg-gradient-to-t from-[#F5C542]/65 via-[#E5A93C]/22 to-transparent"
+          />
+        )}
+        <span className="relative z-10 flex items-center justify-center">
+          {perk.icon && !failed ? (
+            <img
+              src={perk.icon}
+              alt={label}
+              referrerPolicy="no-referrer"
+              onError={() => setFailed(true)}
+              className={`${imgSize} object-contain brightness-110`}
+            />
+          ) : (
+            <FallbackPerkGlyph kind={kind} name={perk.name} className={svgSize} />
+          )}
+        </span>
+      </span>
+
+      {enhanced && (
+        <svg
+          viewBox="0 0 24 18"
+          aria-hidden="true"
+          className={`pointer-events-none absolute left-1/2 -translate-x-1/2 z-20 drop-shadow-[0_1px_1px_rgba(0,0,0,0.95)] ${arrowClass}`}
+        >
+          <polygon
+            points="12,1 23,16 12,12 1,16"
+            fill="#F5DC56"
+            stroke="#0B0E14"
+            strokeWidth="1.6"
+            strokeLinejoin="round"
+          />
+        </svg>
       )}
     </span>
   );
@@ -647,7 +703,7 @@ function WeaponTooltipCard({
       </div>
 
       {/* 1. In-Game Perk Columns (All Columns, Icons Only, Selectable Options) */}
-      <div className="px-3 py-3 bg-[#121724]">
+      <div className="px-3 py-3.5 bg-[#121724]">
         <div className="flex items-stretch justify-between divide-x divide-white/[0.08]">
           {displayColumns.map((col, colArrayIdx) => {
             const compareCol =
@@ -658,7 +714,7 @@ function WeaponTooltipCard({
             return (
               <div
                 key={`${col.columnIndex}-${col.kind}-${colArrayIdx}`}
-                className="flex-1 flex flex-col items-center gap-2 px-1.5"
+                className="flex-1 flex flex-col items-center gap-2.5 px-1.5 pt-0.5"
               >
                 {col.perks.map((p, idx) => {
                   const sharedWithCompare = compareCol?.perks.some(
@@ -686,28 +742,35 @@ function WeaponTooltipCard({
 
       {/* 2. Top 4 Overall Combinations (Icons Only, All 5 Columns) */}
       <div className="px-3.5 py-2.5 bg-[#0F1420] border-t border-white/[0.08] space-y-2">
-        <div className="flex items-center justify-between text-[11px] font-medium text-slate-300">
-          <span>
-            {topCombos.length > 0
-              ? `Top ${topCombos.length} Combo${topCombos.length === 1 ? '' : 's'}`
-              : 'Current Roll'}
-          </span>
-          <div className="flex items-center gap-2 font-mono tabular-nums">
-            {item.bestGrade && (
-              <span
-                className={`px-1.5 py-0.5 text-[10px] font-bold rounded border leading-none ${
-                  getGradeBadgeStyles(item.bestGrade).badge
-                }`}
-              >
-                Best: {item.bestGrade}
-              </span>
-            )}
-            <span className="text-[11px] text-slate-400">Overall</span>
+        <div className="space-y-0.5">
+          <div className="flex items-center justify-between text-[11px] font-medium text-slate-300">
+            <span>
+              {topCombos.length > 0
+                ? `Top ${topCombos.length} Combo${topCombos.length === 1 ? '' : 's'}`
+                : 'Current Roll'}
+            </span>
+            <div className="flex items-center gap-2 font-mono tabular-nums">
+              {item.bestGrade && (
+                <span
+                  className={`px-1.5 py-0.5 text-[10px] font-bold rounded border leading-none ${
+                    getGradeBadgeStyles(item.bestGrade).badge
+                  }`}
+                >
+                  Best: {item.bestGrade}
+                </span>
+              )}
+              <span className="text-[11px] text-slate-400">Overall</span>
+            </div>
           </div>
+          {showCoaching && topCombos.length > 0 && (
+            <p className="text-[10px] text-slate-400 leading-snug">
+              Graded F- to S+ on Trait Synergy + Barrel/Mag/Origin + DIM Wishlist (WL % = wishlist share).
+            </p>
+          )}
         </div>
 
         {topCombos.length > 0 ? (
-          <div className="space-y-2">
+          <div className="rounded-md border border-white/[0.07] divide-y divide-white/[0.06] overflow-hidden">
             {topCombos.map((combo, idx) => {
               const roleTextClass =
                 combo.role === 'PvP'
@@ -753,10 +816,12 @@ function WeaponTooltipCard({
                 .filter(Boolean)
                 .join(' · ');
 
+              const zebraBg = idx % 2 === 0 ? 'bg-white/[0.035]' : 'bg-black/25';
+
               return (
                 <div
                   key={comboKey}
-                  className="pb-1.5 border-b border-white/[0.06] last:border-b-0 last:pb-0 space-y-1.5"
+                  className={`px-2.5 py-2 space-y-1.5 ${zebraBg}`}
                   title={
                     typeof sharePct === 'number' &&
                     typeof combo.matchingRuleCount === 'number' &&
@@ -767,61 +832,70 @@ function WeaponTooltipCard({
                         : `${fullComboLabel} — Overall ${combo.rollGrade} (${combo.rollScore}/100)`
                   }
                 >
-                  <div className="flex items-center justify-between gap-2 text-xs whitespace-nowrap">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <span
-                        className={`inline-flex items-center justify-center min-w-[26px] px-1 py-0.5 text-[10px] font-mono font-bold rounded border leading-none shrink-0 ${gradeStyle.badge}`}
-                      >
-                        {combo.rollGrade}
-                      </span>
-
-                      <div className="flex items-center gap-1 shrink-0">
-                        {barrelPerk && <PerkSocketBadge perk={barrelPerk} kind="barrel" size="combo" />}
-                        {magPerk && <PerkSocketBadge perk={magPerk} kind="magazine" size="combo" />}
-                        {(barrelPerk || magPerk) && (
-                          <span className="w-px h-3.5 bg-white/15 mx-0.5" aria-hidden="true" />
-                        )}
-                        <PerkSocketBadge perk={col3Perk} kind="trait1" size="combo" />
-                        <PerkSocketBadge perk={col4Perk} kind="trait2" size="combo" />
-                        {originPerk && (
-                          <>
-                            <span className="w-px h-3.5 bg-white/15 mx-0.5" aria-hidden="true" />
-                            <PerkSocketBadge perk={originPerk} kind="origin" size="combo" />
-                          </>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-1.5 text-[11px] shrink-0 font-mono tabular-nums">
-                      <span className={roleTextClass}>{combo.role}</span>
-                      <span className="text-slate-600">·</span>
-                      <span className="text-slate-200 font-semibold">{combo.rollScore}</span>
-                      {typeof sharePct === 'number' ? (
+                  <div className="flex items-center justify-between gap-2.5">
+                    {/* Left: Full-height Perk Circles across all 5 columns */}
+                    <div className="flex items-center gap-1 shrink-0">
+                      {barrelPerk && <PerkSocketBadge perk={barrelPerk} kind="barrel" size="combo" forceBlue />}
+                      {magPerk && <PerkSocketBadge perk={magPerk} kind="magazine" size="combo" forceBlue />}
+                      {(barrelPerk || magPerk) && (
+                        <span className="w-px h-5 bg-white/15 mx-0.5" aria-hidden="true" />
+                      )}
+                      <PerkSocketBadge perk={col3Perk} kind="trait1" size="combo" forceBlue />
+                      <PerkSocketBadge perk={col4Perk} kind="trait2" size="combo" forceBlue />
+                      {originPerk && (
                         <>
-                          <span className="text-slate-600">·</span>
-                          <span className={pctClass} title="DIM voltron.txt wishlist share">
-                            WL {sharePct}%
-                          </span>
+                          <span className="w-px h-5 bg-white/15 mx-0.5" aria-hidden="true" />
+                          <PerkSocketBadge perk={originPerk} kind="origin" size="combo" forceBlue />
                         </>
-                      ) : (
-                        combo.isWishlistMatch && (
-                          <>
-                            <span className="text-slate-600">·</span>
-                            <span className="text-sky-300" title="Matched in DIM voltron.txt wishlist">
-                              WL
-                            </span>
-                          </>
-                        )
                       )}
                     </div>
+
+                    {/* Right: 2-line Stack — Info on top, Grade + Rating Bar below */}
+                    <div className="flex-1 min-w-[116px] max-w-[168px] flex flex-col items-end gap-1.5">
+                      <div className="flex items-center justify-end gap-1.5 text-[11px] leading-none font-mono tabular-nums whitespace-nowrap">
+                        <span className={roleTextClass}>{combo.role}</span>
+                        <span className="text-slate-600">·</span>
+                        <span className="text-slate-200 font-semibold">{combo.rollScore}</span>
+                        {typeof sharePct === 'number' ? (
+                          <>
+                            <span className="text-slate-600">·</span>
+                            <span className={pctClass} title="DIM voltron.txt wishlist share">
+                              WL {sharePct}%
+                            </span>
+                          </>
+                        ) : (
+                          combo.isWishlistMatch && (
+                            <>
+                              <span className="text-slate-600">·</span>
+                              <span className="text-sky-300" title="Matched in DIM voltron.txt wishlist">
+                                WL
+                              </span>
+                            </>
+                          )
+                        )}
+                      </div>
+
+                      <div className="w-full flex items-center gap-2">
+                        <span
+                          className={`inline-flex items-center justify-center min-w-[26px] px-1 py-0.5 text-[10px] font-mono font-bold rounded border leading-none shrink-0 ${gradeStyle.badge}`}
+                        >
+                          {combo.rollGrade}
+                        </span>
+                        <div className="flex-1 h-1.5 rounded-full bg-white/[0.08] overflow-hidden">
+                          <div
+                            className={`h-full ${gradeStyle.bar} rounded-full`}
+                            style={{ width: `${Math.min(100, Math.max(5, combo.rollScore))}%` }}
+                          />
+                        </div>
+                      </div>
+                    </div>
                   </div>
 
-                  <div className="h-1 w-full rounded-full bg-white/[0.08] overflow-hidden">
-                    <div
-                      className={`h-full ${gradeStyle.bar} rounded-full`}
-                      style={{ width: `${Math.min(100, Math.max(5, combo.rollScore))}%` }}
-                    />
-                  </div>
+                  {showCoaching && combo.reasonSummary && (
+                    <p className="text-[10.5px] text-slate-400 leading-snug">
+                      {combo.reasonSummary}
+                    </p>
+                  )}
                 </div>
               );
             })}
@@ -836,6 +910,7 @@ function WeaponTooltipCard({
                     perk={perk}
                     kind={kind}
                     size="combo"
+                    forceBlue
                   />
                 ))
               ) : (
@@ -868,6 +943,12 @@ function WeaponTooltipCard({
           </div>
 
           <p className="text-xs font-medium text-sky-300 leading-snug">{item.coachHeadline}</p>
+
+          {item.scoreBreakdown && (
+            <p className="text-[11px] text-slate-200 bg-white/[0.04] border border-white/[0.08] rounded px-2.5 py-1.5 leading-snug">
+              {item.scoreBreakdown}
+            </p>
+          )}
 
           {item.bestCommunityMatch && (
             <div className="flex items-center gap-1.5 text-[11px] text-emerald-300">
@@ -906,22 +987,25 @@ function WeaponTooltipCard({
           <div className="text-[10px] font-mono uppercase tracking-wider text-slate-500 mb-1.5">
             Perk Legend
           </div>
-          <div className="grid grid-cols-2 gap-x-2.5 gap-y-1">
-            {legendPerks.map(({ kind, perk }, idx) => (
-              <div
-                key={`legend-${kind}-${perk.name}-${idx}`}
-                className="flex items-center gap-1.5 min-w-0"
-              >
-                <PerkSocketBadge perk={perk} kind={kind} size="sm" />
-                <span
-                  className={`text-[10px] truncate ${
-                    perk.isActive ? 'text-slate-200 font-medium' : 'text-slate-400'
-                  }`}
+          <div className="grid grid-cols-2 gap-x-2.5 gap-y-1.5">
+            {legendPerks.map(({ kind, perk }, idx) => {
+              const enhanced = isPerkEnhanced(perk);
+              return (
+                <div
+                  key={`legend-${kind}-${perk.name}-${idx}`}
+                  className="flex items-center gap-1.5 min-w-0"
                 >
-                  {perk.name}
-                </span>
-              </div>
-            ))}
+                  <PerkSocketBadge perk={perk} kind={kind} size="sm" forceBlue />
+                  <span
+                    className={`text-[10px] truncate ${
+                      enhanced ? 'text-[#F5DC56] font-medium' : 'text-slate-200'
+                    }`}
+                  >
+                    {perk.name}
+                  </span>
+                </div>
+              );
+            })}
           </div>
         </div>
       )}

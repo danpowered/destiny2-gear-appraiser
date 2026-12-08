@@ -99,13 +99,24 @@ export function ReferenceSections() {
             </p>
           </div>
 
-          <div className="bg-[#131722] border border-white/10 rounded-lg p-5 space-y-2">
+          <div className="bg-[#131722] border border-white/10 rounded-lg p-5 space-y-2.5">
             <h3 className="text-sm font-semibold text-emerald-300">
-              Community Weapon Meta (voltron.txt)
+              How Weapon Combo Grades (F- to S+) Work
             </h3>
             <p className="text-xs text-slate-300 leading-relaxed">
-              Every selectable perk column (barrels, magazines, Column 3 &amp; 4 traits, and origin perks) is evaluated against the community-curated <strong className="text-white">DIM voltron.txt</strong> wishlist (including Enhanced equivalence) and 135+ PvE, PvP, and buildcraft synergies. Tooltips show the in-game perk columns first, then rank the top 4 overall combinations from F- to S+, followed by coaching and a perk legend.
+              Each Barrel · Magazine · Trait 1 · Trait 2 · Origin combination is scored out of <strong className="text-white">100</strong> using three plain rules:
             </p>
+            <ul className="text-xs text-slate-300 space-y-1 leading-relaxed list-disc pl-4">
+              <li>
+                <strong className="text-white">Main Trait Synergy (~50%):</strong> Pairs that reinforce a gameplay loop (like Ammo/Reload + Damage or Subclass Verbs) score highest. Weak or conflicting traits (e.g., <em>Supercharged Magazine + Onslaught</em>) cap the roll at D/F.
+              </li>
+              <li>
+                <strong className="text-white">Barrel, Mag &amp; Origin (~25%):</strong> Top choices (like <em>Arrowhead Brake</em> or <em>Appended Mag</em>) boost great trait pairs into S+, but only add partial credit if the main traits don’t click.
+              </li>
+              <li>
+                <strong className="text-white">Community Wishlist (WL %):</strong> Checks DIM’s curated <code className="text-sky-300">voltron.txt</code>. <strong className="text-white">WL %</strong> is the share of community wishlist entries for that weapon—not Light.gg’s private player-ownership %.
+              </li>
+            </ul>
           </div>
         </div>
       </section>
