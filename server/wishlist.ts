@@ -598,7 +598,8 @@ export function matchWeaponsAgainstWishlist(
         let enrichedMatch = match;
         if (match.matchType !== 'trash' && pairKey && totalWeaponRules > 0) {
           const count = pairRuleCount.get(pairKey) ?? 1;
-          const pct = Math.max(1, Math.min(100, Math.round((count / totalWeaponRules) * 100)));
+          const rawPct = (count / totalWeaponRules) * 100;
+          const pct = Math.min(100, rawPct < 10 ? Number(rawPct.toFixed(1)) : Math.round(rawPct));
           enrichedMatch = {
             ...match,
             matchingRuleCount: count,

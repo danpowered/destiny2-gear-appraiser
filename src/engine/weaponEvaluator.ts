@@ -110,9 +110,9 @@ const PERK_DB: Record<string, PerkMeta> = {
   rimestealer: { roles: ['reload_energy', 'meta_utility'], tier: 9, plainEnglish: 'Destroying Stasis crystals or frozen targets grants Frost Armor.' },
   'attrition orbs': { roles: ['reload_energy', 'meta_utility'], tier: 8, plainEnglish: 'Sustained weapon hits spawn an Orb of Power right at the target.' },
   'attritional orbs': { roles: ['reload_energy', 'meta_utility'], tier: 8, plainEnglish: 'Sustained weapon hits spawn an Orb of Power right at the target.' },
-  'trickle charge': { roles: ['reload_energy'], tier: 8, plainEnglish: 'Receiving or discharging Bolt Charge partially loads the magazine from reserves.' },
-  'supercharged magazine': { roles: ['reload_energy'], tier: 4, plainEnglish: 'While Amplified or in Speed Booster, gradually transfers ammo from reserves to the magazine.' },
-  'light touch': { roles: ['reload_energy', 'pvp_duel'], tier: 5, plainEnglish: 'Grants reload speed, handling, and ADS speed while Amplified, Radiant, or under Devour.' },
+  'trickle charge': { roles: ['reload_energy'], tier: 8.5, plainEnglish: 'Receiving or discharging Bolt Charge partially loads the magazine from reserves.' },
+  'supercharged magazine': { roles: ['reload_energy'], tier: 3, plainEnglish: 'While Amplified or in Speed Booster, gradually transfers ammo from reserves to the magazine.' },
+  'light touch': { roles: ['reload_energy', 'pvp_duel'], tier: 4, plainEnglish: 'Grants reload speed, handling, and ADS speed while Amplified, Radiant, or under Devour.' },
   'eddy current': { roles: ['reload_energy'], tier: 8, plainEnglish: 'Sprinting or being Amplified grants a massive reload and handling boost.' },
   'clown cartridge': { roles: ['reload_energy'], tier: 8, plainEnglish: 'Reloading randomly overflows the magazine up to 150% capacity.' },
   'ambitious assassin': { roles: ['reload_energy'], tier: 7, plainEnglish: 'Kills before reloading overflow the magazine based on rapid defeats.' },
@@ -149,7 +149,7 @@ const PERK_DB: Record<string, PerkMeta> = {
   hatchling: { roles: ['damage_verb'], tier: 8, plainEnglish: 'Precision kills or rapid hits spawn Strand Threadlings to seek enemies.' },
   headstone: { roles: ['damage_verb'], tier: 9, plainEnglish: 'Precision kills spawn a Stasis crystal for shatter damage and cooldowns.' },
   'kill clip': { roles: ['damage_verb', 'pvp_duel'], tier: 8, plainEnglish: 'Reloading after a kill grants +25% weapon damage.' },
-  'mega kill clip': { roles: ['damage_verb', 'pvp_duel'], tier: 7, plainEnglish: 'Reloading after kills grants an extended +30% damage buff.' },
+  'mega kill clip': { roles: ['damage_verb', 'pvp_duel'], tier: 5.5, plainEnglish: 'Reloading after kills grants an extended +30% damage buff.' },
   'multikill clip': { roles: ['damage_verb'], tier: 7, plainEnglish: 'Reloading after rapid kills stacks up to +50% weapon damage.' },
   rampage: { roles: ['damage_verb'], tier: 7, plainEnglish: 'Rapid kills stack up to +33% weapon damage.' },
   surrounded: { roles: ['damage_verb'], tier: 9, plainEnglish: 'Grants +40% damage when 3 or more enemies are close by.' },
@@ -162,7 +162,7 @@ const PERK_DB: Record<string, PerkMeta> = {
   'desperate measures': { roles: ['damage_verb', 'pvp_duel'], tier: 7, plainEnglish: 'Weapon or ability kills stack up to +30% bonus weapon damage.' },
   'chaos reshaped': { roles: ['damage_verb'], tier: 10, plainEnglish: 'Staying in combat grants up to +35% damage and periodic healing pulses.' },
   'rolling storm': { roles: ['damage_verb'], tier: 8, plainEnglish: 'Final blows build Bolt Charge stacks for explosive Arc lightning strikes.' },
-  meganeura: { roles: ['damage_verb'], tier: 7, plainEnglish: 'Precision kills trigger an elemental explosion scaled by rapid precision hits.' },
+  meganeura: { roles: ['damage_verb'], tier: 5.5, plainEnglish: 'Precision kills trigger an elemental explosion scaled by rapid precision hits.' },
   'elemental honing': { roles: ['damage_verb'], tier: 8, plainEnglish: 'Dealing multiple elemental damage types stacks high bonus weapon damage.' },
   'explosive light': { roles: ['damage_verb'], tier: 10, plainEnglish: 'Picking up Orbs of Power charges massive +25% Rocket/GL blast damage.' },
   bipod: { roles: ['damage_verb', 'reload_energy'], tier: 7, plainEnglish: 'Doubles Rocket magazine and boosts reserves for sustained burst rotations.' },
@@ -178,7 +178,7 @@ const PERK_DB: Record<string, PerkMeta> = {
   'one-two punch': { roles: ['damage_verb', 'meta_utility'], tier: 9, plainEnglish: 'Landing all Shotgun pellets massively multiplies your next melee hit.' },
   'trench barrel': { roles: ['damage_verb'], tier: 8, plainEnglish: 'Melee hits boost Shotgun damage by +50% for the next 3 shots.' },
   'close to melee': { roles: ['damage_verb'], tier: 7, plainEnglish: 'Glaive projectile kills boost Glaive melee damage by +30%.' },
-  'firing line': { roles: ['damage_verb'], tier: 7, plainEnglish: 'Standing near allies boosts precision boss damage by +20%.' },
+  'firing line': { roles: ['damage_verb'], tier: 6.5, plainEnglish: 'Standing near allies boosts precision boss damage by +20%.' },
   'focused fury': { roles: ['damage_verb'], tier: 7, plainEnglish: 'Landing half the mag as precision hits grants +20% damage.' },
   'high ground': { roles: ['damage_verb', 'pvp_duel'], tier: 7, plainEnglish: 'Damaging targets from elevation or rapid kills grants up to +25% damage.' },
   'sword logic': { roles: ['damage_verb', 'pvp_duel'], tier: 7, plainEnglish: 'Kills grant escalating damage up to +50% against tougher enemies.' },
@@ -187,7 +187,7 @@ const PERK_DB: Record<string, PerkMeta> = {
   redirection: { roles: ['damage_verb'], tier: 8, plainEnglish: 'Hits on minor enemies stack massive bonus damage against majors and bosses.' },
   'withering gaze': { roles: ['damage_verb', 'meta_utility'], tier: 8, plainEnglish: 'Aiming briefly lets your next shot apply Void Weaken (+15% debuff).' },
   'detonator beam': { roles: ['damage_verb'], tier: 8, plainEnglish: 'Sustained Trace Rifle hits build up an explosive AoE detonation.' },
-  onslaught: { roles: ['damage_verb', 'pvp_duel'], tier: 8, plainEnglish: 'Final blows ramp up fire rate and reload speed.' },
+  onslaught: { roles: ['damage_verb', 'pvp_duel'], tier: 7, plainEnglish: 'Final blows ramp up fire rate and reload speed.' },
   desperado: { roles: ['damage_verb', 'pvp_duel'], tier: 7, plainEnglish: 'Reloading after a precision kill dramatically boosts Pulse Rifle fire rate.' },
   'whirlwind blade': { roles: ['damage_verb'], tier: 9, plainEnglish: 'Consecutive Sword strikes stack up to +30% boss damage.' },
   'eager edge': { roles: ['meta_utility'], tier: 10, plainEnglish: 'Grants massive Sword lunge distance right after drawing — top movement utility.' },
@@ -545,7 +545,10 @@ function analyzeWeaponPerks(
       const reversePairKey = `${n4}|${n3}`;
       const antiSynergy = isAntiSynergyPair(n3, n4);
       const isNamedMetaPair = !antiSynergy && (META_COMBO_PAIRS.has(pairKey) || META_COMBO_PAIRS.has(reversePairKey));
-      const avgTier = ((m3?.tier ?? 4) + (m4?.tier ?? 4)) / 2;
+      const t3 = m3?.tier ?? 4;
+      const t4 = m4?.tier ?? 4;
+      const minTier = Math.min(t3, t4);
+      const avgTier = (t3 + t4) / 2;
 
       let pvePts = 0;
       if (antiSynergy) {
@@ -554,14 +557,14 @@ function analyzeWeaponPerks(
         pvePts = 97;
         pveCombosCount++;
         hasMetaUtility = true;
-      } else if (hasRole(m3, 'reload_energy') && hasRole(m4, 'damage_verb') && avgTier >= 6) {
+      } else if (hasRole(m3, 'reload_energy') && hasRole(m4, 'damage_verb') && minTier >= 6 && avgTier >= 6.5) {
         pvePts = Math.round(84 + avgTier * 1.1);
         pveCombosCount++;
-      } else if (hasRole(m3, 'meta_utility') && hasRole(m4, 'damage_verb') && avgTier >= 6) {
+      } else if (hasRole(m3, 'meta_utility') && hasRole(m4, 'damage_verb') && minTier >= 6 && avgTier >= 6.5) {
         pvePts = Math.round(82 + avgTier);
         pveCombosCount++;
         hasMetaUtility = true;
-      } else if (hasRole(m3, 'reload_energy') && hasRole(m4, 'meta_utility') && avgTier >= 6) {
+      } else if (hasRole(m3, 'reload_energy') && hasRole(m4, 'meta_utility') && minTier >= 6 && avgTier >= 6.5) {
         pvePts = Math.round(80 + avgTier);
         pveCombosCount++;
         hasMetaUtility = true;
@@ -569,8 +572,10 @@ function analyzeWeaponPerks(
         pvePts = 94;
         pveCombosCount++;
         hasMetaUtility = true;
+      } else if (minTier <= 4) {
+        pvePts = Math.min(34, Math.round(avgTier * 4 + minTier * 2));
       } else if (hasRole(m3, 'reload_energy') || hasRole(m4, 'damage_verb') || hasRole(m3, 'meta_utility') || hasRole(m4, 'meta_utility')) {
-        pvePts = Math.min(62, Math.round(35 + avgTier * 2.5));
+        pvePts = Math.min(58, Math.round(28 + avgTier * 2.5 + minTier));
       }
 
       if (pvePts > bestPveScore) {
@@ -581,11 +586,13 @@ function analyzeWeaponPerks(
       let pvpPts = 0;
       if (antiSynergy) {
         pvpPts = 12;
-      } else if (hasRole(m3, 'pvp_duel') && hasRole(m4, 'pvp_duel') && avgTier >= 6.5) {
+      } else if (hasRole(m3, 'pvp_duel') && hasRole(m4, 'pvp_duel') && minTier >= 6 && avgTier >= 6.5) {
         pvpPts = Math.round(84 + avgTier * 0.9);
         pvpCombosCount++;
+      } else if (minTier <= 4) {
+        pvpPts = Math.min(32, Math.round(avgTier * 3.5 + minTier * 2));
       } else if (hasRole(m3, 'pvp_duel') || hasRole(m4, 'pvp_duel')) {
-        pvpPts = Math.min(58, Math.round(32 + avgTier * 2.5));
+        pvpPts = Math.min(54, Math.round(26 + avgTier * 2.4 + minTier));
       }
 
       if (pvpPts > bestPvpScore) {
@@ -757,17 +764,25 @@ function analyzeWeaponPerks(
       const isNamedMetaPair = !antiSynergy && (META_COMBO_PAIRS.has(pairKey) || META_COMBO_PAIRS.has(reversePairKey));
       const tier3 = m3?.tier ?? 4;
       const tier4 = m4?.tier ?? 4;
+      const weakestTier = Math.min(tier3, tier4);
       const tierAvg = (tier3 + tier4) / 2;
+      const isWeakLink = !isNamedMetaPair && weakestTier <= 4;
 
       const isPvePair =
         !antiSynergy &&
         (isNamedMetaPair ||
-          (hasRole(m3, 'reload_energy') && hasRole(m4, 'damage_verb') && tierAvg >= 5.5) ||
-          (hasRole(m3, 'meta_utility') && hasRole(m4, 'damage_verb') && tierAvg >= 5.5) ||
-          (hasRole(m3, 'reload_energy') && hasRole(m4, 'meta_utility') && tierAvg >= 5.5) ||
+          (weakestTier >= 6 &&
+            tierAvg >= 6.5 &&
+            ((hasRole(m3, 'reload_energy') && hasRole(m4, 'damage_verb')) ||
+              (hasRole(m3, 'meta_utility') && hasRole(m4, 'damage_verb')) ||
+              (hasRole(m3, 'reload_energy') && hasRole(m4, 'meta_utility')))) ||
           (isSword && (n3 === 'eager edge' || n4 === 'eager edge')));
       const isPvpPair =
-        !antiSynergy && hasRole(m3, 'pvp_duel') && hasRole(m4, 'pvp_duel') && tierAvg >= 6;
+        !antiSynergy &&
+        weakestTier >= 6 &&
+        tierAvg >= 6.5 &&
+        hasRole(m3, 'pvp_duel') &&
+        hasRole(m4, 'pvp_duel');
 
       const matchingCommunity = goodCommunity.filter((cm) => {
         if (cm.matchedPerks.length === 0) return true;
@@ -781,8 +796,8 @@ function analyzeWeaponPerks(
         return normMatched.includes(n3) && normMatched.includes(n4);
       });
 
-      const cmPve = !antiSynergy && matchingCommunity.some(isCommunityPveMatch);
-      const cmPvp = !antiSynergy && matchingCommunity.some(isCommunityPvpMatch);
+      const cmPve = !antiSynergy && !isWeakLink && matchingCommunity.some(isCommunityPveMatch);
+      const cmPvp = !antiSynergy && !isWeakLink && matchingCommunity.some(isCommunityPvpMatch);
       const hasPve = isPvePair || cmPve;
       const hasPvp = isPvpPair || cmPvp;
 
@@ -801,7 +816,7 @@ function analyzeWeaponPerks(
         return (b.wishlistSharePct ?? 0) - (a.wishlistSharePct ?? 0);
       })[0];
 
-      const sharePct =
+      const rawSharePct =
         typeof topCm?.wishlistSharePct === 'number'
           ? topCm.wishlistSharePct
           : matchingCommunity.length > 0
@@ -813,45 +828,60 @@ function analyzeWeaponPerks(
       const matchCount =
         topCm?.matchingRuleCount ??
         (matchingCommunity.length > 0 && resolvedTotalRules > 0
-          ? Math.max(1, Math.round(((sharePct ?? 10) / 100) * resolvedTotalRules))
+          ? Math.max(1, Math.round(((rawSharePct ?? 10) / 100) * resolvedTotalRules))
           : 0);
+
+      const shareRatio = resolvedTotalRules > 0 ? matchCount / resolvedTotalRules : 0;
+      const isDilutedFlatGrid =
+        resolvedTotalRules > 0 && resolvedDistinctPairs >= 14 && shareRatio <= 0.07;
 
       // Compute Trait Quality (0..52) + Consensus-Weighted Community Bonus (0..22)
       let traitQuality = 8;
       if (antiSynergy || matchingTrash) {
-        traitQuality = Math.min(9, Math.round(tierAvg * 1.1));
+        traitQuality = Math.min(8, Math.round(weakestTier * 1.6));
       } else if (isNamedMetaPair) {
-        traitQuality = Math.round(36 + tierAvg * 1.6);
+        traitQuality = Math.round(35 + tierAvg * 1.7);
       } else if (isPvePair || isPvpPair) {
-        traitQuality = Math.round(28 + tierAvg * 1.8);
+        traitQuality = Math.round(26 + tierAvg * 1.9 + weakestTier * 0.3);
+      } else if (isWeakLink) {
+        traitQuality = Math.min(22, Math.round(tierAvg * 2.6 + weakestTier * 2.2));
       } else if (m3 && m4) {
-        traitQuality = Math.round(14 + tierAvg * 1.5);
+        traitQuality = Math.min(28, Math.round(tierAvg * 2.8 + weakestTier * 1.8));
       } else if (m3 || m4) {
-        traitQuality = Math.round(8 + (m3?.tier ?? m4?.tier ?? 4) * 1.2);
+        traitQuality = Math.min(20, Math.round(6 + (m3?.tier ?? m4?.tier ?? 4) * 1.4));
       }
 
       let communityPts = 0;
-      if (!antiSynergy && !matchingTrash && matchingCommunity.length > 0) {
+      if (!antiSynergy && !matchingTrash && !isWeakLink && matchingCommunity.length > 0) {
         if (resolvedTotalRules > 0 && matchCount > 0) {
-          const shareRatio = matchCount / resolvedTotalRules;
           const peakDenominator = Math.max(1, resolvedTopComboRules, matchCount);
           const peakRatio = Math.min(1, matchCount / peakDenominator);
-          // Guard against diluted flat grids (e.g. 20 tied pairs at 5% each in voltron.txt)
-          const isDilutedFlatGrid = resolvedDistinctPairs >= 14 && shareRatio <= 0.07;
           if (isDilutedFlatGrid) {
-            communityPts = isNamedMetaPair || isPvePair || isPvpPair ? 12 : 6;
+            if (isNamedMetaPair) {
+              communityPts = 11;
+            } else if ((isPvePair || isPvpPair) && tierAvg >= 7.5) {
+              communityPts = 6;
+            } else {
+              communityPts = 0;
+            }
           } else {
             const concentrationFactor = Math.min(1, shareRatio / 0.18) * 0.55 + peakRatio * 0.45;
             communityPts = Math.round(10 + concentrationFactor * 12);
           }
-        } else {
+        } else if (!isDilutedFlatGrid) {
           communityPts = 16;
         }
       }
 
       const c3Pop = resolvedTotalRules > 0 ? (resolvedPerkCounts[n3] ?? 0) / resolvedTotalRules : 0;
       const c4Pop = resolvedTotalRules > 0 ? (resolvedPerkCounts[n4] ?? 0) / resolvedTotalRules : 0;
-      const popBoost = !antiSynergy && !matchingTrash ? Math.min(4, Math.round((c3Pop + c4Pop) * 3)) : 0;
+      const popBoost =
+        !antiSynergy && !matchingTrash && !isWeakLink && (isNamedMetaPair || isPvePair || isPvpPair)
+          ? Math.min(4, Math.round((c3Pop + c4Pop) * 3))
+          : 0;
+
+      const effectiveSharePct =
+        isDilutedFlatGrid || isWeakLink || antiSynergy || matchingTrash ? undefined : rawSharePct;
 
       for (const barrelOpt of barrelOptions) {
         for (const magOpt of magOptions) {
@@ -885,7 +915,8 @@ function analyzeWeaponPerks(
             const barrelPts = Math.min(10, Math.round((barrelRaw / 8) * 10));
             const magPts = Math.min(10, Math.round((magRaw / 8) * 10));
             const originPts = Math.min(6, Math.round((originRaw / 7) * 6));
-            const exactSupportBonus = matchesThisExactRule && communityPts >= 10 ? 2 : 0;
+            const exactSupportBonus =
+              !isDilutedFlatGrid && matchesThisExactRule && communityPts >= 10 ? 2 : 0;
             const supportPts = barrelPts + magPts + originPts + exactSupportBonus;
 
             let rollScore: number;
@@ -893,8 +924,10 @@ function analyzeWeaponPerks(
               rollScore = Math.min(11, 6 + Math.round(supportPts * 0.15));
             } else if (antiSynergy) {
               rollScore = Math.min(11, 5 + Math.round(supportPts * 0.2));
-            } else if (traitQuality <= 16) {
-              rollScore = Math.min(35, traitQuality + Math.round(supportPts * 0.5));
+            } else if (isWeakLink) {
+              rollScore = Math.min(34, traitQuality + Math.round(supportPts * 0.28));
+            } else if (!isNamedMetaPair && !isPvePair && !isPvpPair) {
+              rollScore = Math.min(48, traitQuality + communityPts + Math.round(supportPts * 0.45));
             } else {
               const dualBonus = hasPve && hasPvp ? 2 : 0;
               rollScore = Math.min(100, traitQuality + communityPts + popBoost + supportPts + dualBonus);
@@ -920,13 +953,19 @@ function analyzeWeaponPerks(
               matchScope,
               rollGrade,
               rollScore,
-              communitySharePct: sharePct,
+              communitySharePct: effectiveSharePct,
               matchingRuleCount:
                 topCm?.matchingRuleCount ??
                 (matchingCommunity.length === 0 && resolvedTotalRules > 0 ? 0 : undefined),
               totalWeaponRules:
                 topCm?.totalWeaponRules ?? (resolvedTotalRules > 0 ? resolvedTotalRules : undefined),
-              isWishlistMatch: matchingCommunity.length > 0 && !antiSynergy && !matchingTrash,
+              isWishlistMatch:
+                !antiSynergy &&
+                !matchingTrash &&
+                !isWeakLink &&
+                matchingCommunity.length > 0 &&
+                (isNamedMetaPair || isPvePair || isPvpPair),
+              isDilutedWishlist: isDilutedFlatGrid,
               tags,
             });
           }

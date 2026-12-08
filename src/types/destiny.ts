@@ -248,6 +248,7 @@ export interface SelectableComboInsight {
   matchingRuleCount?: number;
   totalWeaponRules?: number;
   isWishlistMatch: boolean;
+  isDilutedWishlist?: boolean;
   tags: string[];
 }
 

@@ -758,10 +758,13 @@ function WeaponTooltipCard({
                   key={comboKey}
                   className="pb-1.5 border-b border-white/[0.06] last:border-b-0 last:pb-0 space-y-1.5"
                   title={
+                    typeof sharePct === 'number' &&
                     typeof combo.matchingRuleCount === 'number' &&
                     typeof combo.totalWeaponRules === 'number'
-                      ? `${fullComboLabel} — Overall ${combo.rollGrade} (${combo.rollScore}/100) · ${combo.matchingRuleCount} of ${combo.totalWeaponRules} community wishlist rolls`
-                      : `${fullComboLabel} — Overall ${combo.rollGrade} (${combo.rollScore}/100)`
+                      ? `${fullComboLabel} — Overall ${combo.rollGrade} (${combo.rollScore}/100) · ${sharePct}% of DIM voltron.txt rules (${combo.matchingRuleCount}/${combo.totalWeaponRules})`
+                      : combo.isDilutedWishlist && combo.isWishlistMatch
+                        ? `${fullComboLabel} — Overall ${combo.rollGrade} (${combo.rollScore}/100) · Listed in DIM voltron.txt (flat multi-roll grid; score reflects 5-column perk synergy)`
+                        : `${fullComboLabel} — Overall ${combo.rollGrade} (${combo.rollScore}/100)`
                   }
                 >
                   <div className="flex items-center justify-between gap-2 text-xs whitespace-nowrap">
@@ -793,11 +796,22 @@ function WeaponTooltipCard({
                       <span className={roleTextClass}>{combo.role}</span>
                       <span className="text-slate-600">·</span>
                       <span className="text-slate-200 font-semibold">{combo.rollScore}</span>
-                      {typeof sharePct === 'number' && (
+                      {typeof sharePct === 'number' ? (
                         <>
                           <span className="text-slate-600">·</span>
-                          <span className={pctClass}>{sharePct}%</span>
+                          <span className={pctClass} title="DIM voltron.txt wishlist share">
+                            WL {sharePct}%
+                          </span>
                         </>
+                      ) : (
+                        combo.isWishlistMatch && (
+                          <>
+                            <span className="text-slate-600">·</span>
+                            <span className="text-sky-300" title="Matched in DIM voltron.txt wishlist">
+                              WL
+                            </span>
+                          </>
+                        )
                       )}
                     </div>
                   </div>
