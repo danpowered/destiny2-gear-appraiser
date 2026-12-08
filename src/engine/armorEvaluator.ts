@@ -259,7 +259,15 @@ function computeArmorScore(
     : 0;
   if (matchedTargets.length > 0) {
     const bestMatch = matchedTargets[0];
-    return bestMatch.targetSum * 1.6 + item.stats.total * 0.45 + bestMatch.overlapCount * 8 + tierWeight;
+    const priorityBias =
+      item.stats[bestMatch.stats[0]] * 0.2 + item.stats[bestMatch.stats[1]] * 0.1;
+    return (
+      bestMatch.targetSum * 1.6 +
+      priorityBias +
+      item.stats.total * 0.45 +
+      bestMatch.overlapCount * 8 +
+      tierWeight
+    );
   }
 
   const s = item.stats;
@@ -286,15 +294,29 @@ function outranks(
   betterMatches: MatchedStatTarget[],
   candidateMatches: MatchedStatTarget[]
 ): boolean {
-  // When both serve a shared target, compare directly on that shared target sum + tier
+  // When both serve a shared target, compare directly on that shared target sum + priority order + tier
   const sharedTarget = candidateMatches.find((cm) =>
     betterMatches.some((bm) => bm.id === cm.id)
   );
   if (sharedTarget) {
     const bTargetSum = sharedTarget.stats.reduce((sum, k) => sum + better.stats[k], 0);
     const cTargetSum = sharedTarget.stats.reduce((sum, k) => sum + candidate.stats[k], 0);
-    const bScore = bTargetSum * 1.6 + better.stats.total * 0.45 + better.armorTier * 14 + (better.hasTuningSlot ? 8 : 0);
-    const cScore = cTargetSum * 1.6 + candidate.stats.total * 0.45 + candidate.armorTier * 14 + (candidate.hasTuningSlot ? 8 : 0);
+    const bPriority =
+      better.stats[sharedTarget.stats[0]] * 0.2 + better.stats[sharedTarget.stats[1]] * 0.1;
+    const cPriority =
+      candidate.stats[sharedTarget.stats[0]] * 0.2 + candidate.stats[sharedTarget.stats[1]] * 0.1;
+    const bScore =
+      bTargetSum * 1.6 +
+      bPriority +
+      better.stats.total * 0.45 +
+      better.armorTier * 14 +
+      (better.hasTuningSlot ? 8 : 0);
+    const cScore =
+      cTargetSum * 1.6 +
+      cPriority +
+      candidate.stats.total * 0.45 +
+      candidate.armorTier * 14 +
+      (candidate.hasTuningSlot ? 8 : 0);
     if (Math.abs(bScore - cScore) > 0.001) return bScore > cScore;
   } else {
     const sB = computeArmorScore(better, betterMatches);
