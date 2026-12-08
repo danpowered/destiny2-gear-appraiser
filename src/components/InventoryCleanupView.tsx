@@ -23,9 +23,12 @@ import type {
   EvaluatedArmor,
   EvaluatedWeapon,
   GuardianClass,
+  RollGrade,
   WeaponCleanupOptions,
 } from '../types/destiny.ts';
 import { GearDecisionBoard } from './GearDecisionBoard.tsx';
+
+const REVIEW_GRADE_OPTIONS: RollGrade[] = ['D', 'C-', 'C+', 'B-', 'B+', 'A-'];
 
 const TARGETABLE_ARCHETYPES: ArmorArchetype[] = [
   'Gunner',
@@ -142,7 +145,7 @@ export function InventoryCleanupView({
         if (q) {
           const allCols = item.perkColumns?.flatMap((c) => c.perks) ?? [...item.column3Perks, ...item.column4Perks];
           const perks = allCols.map((p) => p.name).join(' ');
-          const hay = `${item.name} ${item.weaponType} ${item.damageType} ${item.originTrait ?? ''} ${perks} ${item.verdict} ${(item.cleanupReasons ?? []).join(' ')}`.toLowerCase();
+          const hay = `${item.name} ${item.weaponType} ${item.damageType} ${item.originTrait ?? ''} ${item.bestGrade ?? ''} ${perks} ${item.verdict} ${(item.cleanupReasons ?? []).join(' ')}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
@@ -194,7 +197,7 @@ export function InventoryCleanupView({
       weaponOptions.minWeaponTier === 1 &&
       weaponOptions.keepSeparatePvpRoll &&
       !weaponOptions.shardNeedsReview &&
-      weaponOptions.minCommunityWishlistPct === 5
+      weaponOptions.minReviewGrade === 'C+'
     ) {
       return 'conservative';
     }
@@ -210,8 +213,7 @@ export function InventoryCleanupView({
       weaponOptions.minWeaponTier === DEFAULT_WEAPON_CLEANUP_OPTIONS.minWeaponTier &&
       weaponOptions.keepSeparatePvpRoll === DEFAULT_WEAPON_CLEANUP_OPTIONS.keepSeparatePvpRoll &&
       weaponOptions.shardNeedsReview === DEFAULT_WEAPON_CLEANUP_OPTIONS.shardNeedsReview &&
-      weaponOptions.minCommunityWishlistPct ===
-        DEFAULT_WEAPON_CLEANUP_OPTIONS.minCommunityWishlistPct
+      weaponOptions.minReviewGrade === DEFAULT_WEAPON_CLEANUP_OPTIONS.minReviewGrade
     ) {
       return 'balanced';
     }
@@ -225,7 +227,7 @@ export function InventoryCleanupView({
       weaponOptions.minWeaponTier === 3 &&
       !weaponOptions.keepSeparatePvpRoll &&
       weaponOptions.shardNeedsReview &&
-      weaponOptions.minCommunityWishlistPct === 25
+      weaponOptions.minReviewGrade === 'A-'
     ) {
       return 'aggressive';
     }
@@ -250,7 +252,7 @@ export function InventoryCleanupView({
         keepSeparatePvpRoll: true,
         shardNeedsReview: false,
         useCommunityWishlist: weaponOptions.useCommunityWishlist,
-        minCommunityWishlistPct: 5,
+        minReviewGrade: 'C+',
       });
     } else if (preset === 'balanced') {
       onArmorOptionsChange({
@@ -280,7 +282,7 @@ export function InventoryCleanupView({
         keepSeparatePvpRoll: false,
         shardNeedsReview: true,
         useCommunityWishlist: weaponOptions.useCommunityWishlist,
-        minCommunityWishlistPct: 25,
+        minReviewGrade: 'A-',
       });
     }
   };
@@ -514,37 +516,39 @@ export function InventoryCleanupView({
                 </div>
               </div>
 
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-[11px]">
-                  <label
-                    htmlFor="min-community-pct-slider"
+                  <span
                     className="text-slate-400"
-                    title="Non-covered duplicates whose best perk combination meets or exceeds this community wishlist % are kept in Needs Review instead of Safe to Dismantle"
+                    title="Non-covered duplicates whose best roll grade (F- to S+) meets or exceeds this threshold stay in Needs Review instead of Safe to Dismantle"
                   >
-                    Min Community % to Review
-                  </label>
-                  <span className="font-mono text-emerald-300 tabular-nums">
-                    {weaponOptions.minCommunityWishlistPct === 0
-                      ? 'Any match'
-                      : `${weaponOptions.minCommunityWishlistPct}%+`}
+                    Min Roll Grade to Review
+                  </span>
+                  <span className="font-mono text-[#F5DC56] font-semibold">
+                    {weaponOptions.minReviewGrade}+
                   </span>
                 </div>
-                <input
-                  id="min-community-pct-slider"
-                  type="range"
-                  min={0}
-                  max={50}
-                  step={5}
-                  disabled={!weaponOptions.useCommunityWishlist}
-                  value={weaponOptions.minCommunityWishlistPct}
-                  onChange={(e) =>
-                    onWeaponOptionsChange({
-                      ...weaponOptions,
-                      minCommunityWishlistPct: Number(e.target.value),
-                    })
-                  }
-                  className="w-full accent-emerald-400 cursor-pointer disabled:opacity-40"
-                />
+                <div className="grid grid-cols-6 gap-1">
+                  {REVIEW_GRADE_OPTIONS.map((grade) => (
+                    <button
+                      key={grade}
+                      type="button"
+                      onClick={() =>
+                        onWeaponOptionsChange({
+                          ...weaponOptions,
+                          minReviewGrade: grade,
+                        })
+                      }
+                      className={`py-1 text-[11px] font-mono font-semibold rounded border transition-colors cursor-pointer ${
+                        weaponOptions.minReviewGrade === grade
+                          ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-200'
+                          : 'bg-[#131722] border-white/10 text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {grade}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               <div className="flex flex-wrap gap-4 pt-1 text-[11px]">

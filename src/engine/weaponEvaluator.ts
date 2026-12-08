@@ -1,10 +1,74 @@
 import type {
   CommunityRollMatch,
   EvaluatedWeapon,
+  RollGrade,
   SelectableComboInsight,
   WeaponCleanupOptions,
   WeaponItem,
 } from '../types/destiny.ts';
+
+export const ROLL_GRADE_ORDER: RollGrade[] = [
+  'S+',
+  'S',
+  'S-',
+  'A+',
+  'A',
+  'A-',
+  'B+',
+  'B',
+  'B-',
+  'C+',
+  'C',
+  'C-',
+  'D+',
+  'D',
+  'D-',
+  'F+',
+  'F',
+  'F-',
+];
+
+export function scoreToRollGrade(score: number): RollGrade {
+  const s = Math.max(0, Math.min(100, Math.round(score)));
+  if (s >= 97) return 'S+';
+  if (s >= 93) return 'S';
+  if (s >= 89) return 'S-';
+  if (s >= 84) return 'A+';
+  if (s >= 79) return 'A';
+  if (s >= 74) return 'A-';
+  if (s >= 68) return 'B+';
+  if (s >= 62) return 'B';
+  if (s >= 56) return 'B-';
+  if (s >= 50) return 'C+';
+  if (s >= 44) return 'C';
+  if (s >= 38) return 'C-';
+  if (s >= 31) return 'D+';
+  if (s >= 24) return 'D';
+  if (s >= 18) return 'D-';
+  if (s >= 12) return 'F+';
+  if (s >= 6) return 'F';
+  return 'F-';
+}
+
+export function rollGradeRank(grade: RollGrade): number {
+  const idx = ROLL_GRADE_ORDER.indexOf(grade);
+  return idx >= 0 ? ROLL_GRADE_ORDER.length - 1 - idx : 0;
+}
+
+export function gradeMeetsThreshold(grade: RollGrade, minGrade: RollGrade): boolean {
+  return rollGradeRank(grade) >= rollGradeRank(minGrade);
+}
+
+export function formatWeaponLocation(weapon: Pick<WeaponItem, 'location' | 'locationClass'>): string {
+  if (weapon.location === 'Vault') return 'Vault';
+  if (weapon.location === 'Equipped') {
+    return weapon.locationClass ? `Equipped (${weapon.locationClass})` : 'Equipped';
+  }
+  if (weapon.location === 'Postmaster') {
+    return weapon.locationClass ? `Postmaster (${weapon.locationClass})` : 'Postmaster';
+  }
+  return weapon.locationClass ? `${weapon.locationClass} Inventory` : 'Inventory';
+}
 
 export const DEFAULT_WEAPON_CLEANUP_OPTIONS: WeaponCleanupOptions = {
   groupBy: 'name',
@@ -12,7 +76,7 @@ export const DEFAULT_WEAPON_CLEANUP_OPTIONS: WeaponCleanupOptions = {
   keepSeparatePvpRoll: true,
   shardNeedsReview: false,
   useCommunityWishlist: true,
-  minCommunityWishlistPct: 10,
+  minReviewGrade: 'B-',
 };
 
 type PerkRole = 'reload_energy' | 'damage_verb' | 'pvp_duel' | 'meta_utility';
@@ -345,6 +409,8 @@ interface ComboAnalysis {
   hasCommunityTrashOnly: boolean;
   hasWishlistData: boolean;
   bestCommunitySharePct?: number;
+  bestGrade: RollGrade;
+  bestRollScore: number;
   bestCommunityMatch?: CommunityRollMatch;
   communityPve: boolean;
   communityPvp: boolean;
@@ -360,7 +426,9 @@ interface ComboAnalysis {
 function analyzeWeaponPerks(
   weapon: WeaponItem,
   useCommunityWishlist: boolean,
-  groupWishlistTotalRules = 0
+  groupWishlistTotalRules = 0,
+  groupTopComboRules = 0,
+  groupPerkCounts?: Record<string, number>
 ): ComboAnalysis {
   const c3 = weapon.column3Perks;
   const c4 = weapon.column4Perks;
@@ -556,9 +624,20 @@ function analyzeWeaponPerks(
     }
   }
 
-  // Build per-combo insights across all selectable Column 3 x Column 4 pairs
+  // Build per-combo insights across ALL selectable Column 3 x Column 4 pairs with Light.gg-style F- to S+ grading
   const selectableCombos: SelectableComboInsight[] = [];
   const seenComboKeys = new Set<string>();
+  const resolvedTopComboRules = useCommunityWishlist
+    ? weapon.wishlistTopComboRules ??
+      (groupTopComboRules > 0
+        ? groupTopComboRules
+        : resolvedTotalRules > 0
+          ? Math.max(1, Math.round(resolvedTotalRules * 0.14))
+          : 0)
+    : 0;
+  const resolvedPerkCounts = useCommunityWishlist
+    ? weapon.wishlistPerkCounts ?? groupPerkCounts ?? {}
+    : {};
 
   for (const p3 of c3) {
     const n3 = normalizePerk(p3.name);
@@ -568,6 +647,7 @@ function analyzeWeaponPerks(
       const m4 = lookupPerk(p4.name);
       const comboKey = `${n3}|${n4}`;
       if (seenComboKeys.has(comboKey)) continue;
+      seenComboKeys.add(comboKey);
 
       const pairKey = `${n3}|${n4}`;
       const reversePairKey = `${n4}|${n3}`;
@@ -586,11 +666,11 @@ function analyzeWeaponPerks(
         return normMatched.includes(n3) && normMatched.includes(n4);
       });
 
-      if (!isPvePair && !isPvpPair && matchingCommunity.length === 0) {
-        continue;
-      }
-
-      seenComboKeys.add(comboKey);
+      const matchingTrash = trashCommunity.some((cm) => {
+        if (cm.matchedPerks.length === 0) return false;
+        const normMatched = cm.matchedPerks.map(normalizePerk);
+        return normMatched.includes(n3) && normMatched.includes(n4);
+      });
 
       const cmPve = matchingCommunity.some(isCommunityPveMatch);
       const cmPvp = matchingCommunity.some(isCommunityPvpMatch);
@@ -600,7 +680,7 @@ function analyzeWeaponPerks(
       const role: SelectableComboInsight['role'] =
         hasPve && hasPvp
           ? 'PvE + PvP'
-          : hasPvp
+          : hasPvp || hasRole(m3, 'pvp_duel') || hasRole(m4, 'pvp_duel')
             ? 'PvP'
             : hasRole(m3, 'meta_utility') || hasRole(m4, 'meta_utility')
               ? 'Buildcraft'
@@ -643,6 +723,60 @@ function analyzeWeaponPerks(
               ? 0
               : undefined;
 
+      const matchCount =
+        topCm?.matchingRuleCount ??
+        (matchingCommunity.length > 0 && resolvedTotalRules > 0
+          ? Math.max(1, Math.round(((sharePct ?? 10) / 100) * resolvedTotalRules))
+          : 0);
+
+      const barrelScore = barrelName ? scoreSupportChoice(barrelName, roleKey) : 1;
+      const magScore = magName ? scoreSupportChoice(magName, roleKey) : 1;
+      const supportRatio = Math.min(1, (barrelScore + magScore) / 16);
+
+      // Compute 0-100 Popularity & Quality Roll Score -> F- .. S+
+      let rollScore = 10;
+      if (resolvedTotalRules > 0) {
+        const c3Pop = (resolvedPerkCounts[n3] ?? 0) / resolvedTotalRules;
+        const c4Pop = (resolvedPerkCounts[n4] ?? 0) / resolvedTotalRules;
+        const barrelPop = barrelName ? (resolvedPerkCounts[normalizePerk(barrelName)] ?? 0) / resolvedTotalRules : 0;
+        const magPop = magName ? (resolvedPerkCounts[normalizePerk(magName)] ?? 0) / resolvedTotalRules : 0;
+
+        if (matchingCommunity.length > 0 && matchCount > 0) {
+          const peakDenominator = Math.max(1, resolvedTopComboRules, matchCount);
+          const peakRatio = Math.min(1, matchCount / peakDenominator);
+          const baseCommunity = 62 + Math.round(Math.pow(peakRatio, 0.72) * 30);
+          const supportBonus = exactCm
+            ? 8
+            : Math.min(7, Math.round(supportRatio * 5 + Math.min(1, (barrelPop + magPop) * 1.5) * 2.5));
+          const dualBonus = hasPve && hasPvp ? 2 : 0;
+          rollScore = Math.min(100, baseCommunity + supportBonus + dualBonus);
+        } else if (matchingTrash) {
+          rollScore = 8;
+        } else if (isPvePair || isPvpPair) {
+          const popBonus = Math.round(Math.min(1, c3Pop + c4Pop) * 12);
+          rollScore = Math.min(67, 50 + popBonus + Math.round(supportRatio * 5));
+        } else {
+          const popPts = Math.min(26, Math.round((c3Pop + c4Pop) * 32));
+          const perkMerit = (m3 ? 8 : 0) + (m4 ? 8 : 0);
+          const suppPts = Math.round(supportRatio * 8);
+          rollScore = Math.min(49, Math.max(4, popPts + perkMerit + suppPts));
+        }
+      } else {
+        if (isNamedMetaPair) {
+          rollScore = Math.min(96, 83 + Math.round(supportRatio * 12));
+        } else if (isPvePair || isPvpPair) {
+          rollScore = Math.min(89, 75 + Math.round(supportRatio * 12));
+        } else if (m3 && m4) {
+          rollScore = Math.min(61, 48 + Math.round(supportRatio * 10));
+        } else if (m3 || m4) {
+          rollScore = Math.min(42, 28 + Math.round(supportRatio * 10));
+        } else {
+          rollScore = Math.min(24, 10 + Math.round(supportRatio * 10));
+        }
+      }
+
+      const rollGrade = scoreToRollGrade(rollScore);
+
       selectableCombos.push({
         col3Name: p3.name,
         col4Name: p4.name,
@@ -652,6 +786,8 @@ function analyzeWeaponPerks(
         label: `${p3.name} + ${p4.name}`,
         role,
         matchScope,
+        rollGrade,
+        rollScore,
         communitySharePct: sharePct,
         matchingRuleCount:
           topCm?.matchingRuleCount ?? (matchingCommunity.length === 0 && resolvedTotalRules > 0 ? 0 : undefined),
@@ -664,10 +800,7 @@ function analyzeWeaponPerks(
   }
 
   selectableCombos.sort((a, b) => {
-    if (a.matchScope !== b.matchScope) {
-      const rank = { full_roll: 3, traits_only: 2, synergy_only: 1 };
-      return rank[b.matchScope ?? 'synergy_only'] - rank[a.matchScope ?? 'synergy_only'];
-    }
+    if (b.rollScore !== a.rollScore) return b.rollScore - a.rollScore;
     const shareDiff = (b.communitySharePct ?? -1) - (a.communitySharePct ?? -1);
     if (shareDiff !== 0) return shareDiff;
     if (a.role === 'PvE + PvP' && b.role !== 'PvE + PvP') return -1;
@@ -693,8 +826,13 @@ function analyzeWeaponPerks(
     return maxPct;
   })();
 
+  const bestRollScore = selectableCombos[0]?.rollScore ?? (hasCommunityMatch ? 82 : 25);
+  const bestGrade = scoreToRollGrade(bestRollScore);
+  const viableCombosCount = selectableCombos.filter(
+    (c) => c.isWishlistMatch || c.rollScore >= 56
+  ).length;
   const multiComboBonus =
-    selectableCombos.length > 1 ? Math.min(20, (selectableCombos.length - 1) * 8) : 0;
+    viableCombosCount > 1 ? Math.min(20, (viableCombosCount - 1) * 8) : 0;
 
   return {
     hasPveSynergy: bestPveScore >= 90 || communityPve,
@@ -706,11 +844,13 @@ function analyzeWeaponPerks(
     hasCommunityTrashOnly,
     hasWishlistData,
     bestCommunitySharePct,
+    bestGrade,
+    bestRollScore,
     bestCommunityMatch,
     communityPve,
     communityPvp,
-    pveScore: bestPveScore + communityPveBonus + pveSupportBonus + tierBonus + (hasMultiPerkCompression ? 25 : 0) + multiComboBonus,
-    pvpScore: bestPvpScore + communityPvpBonus + pvpSupportBonus + tierBonus + (hasMultiPerkCompression ? 20 : 0) + multiComboBonus,
+    pveScore: bestPveScore + communityPveBonus + pveSupportBonus + tierBonus + Math.round(bestRollScore * 0.45) + (hasMultiPerkCompression ? 25 : 0) + multiComboBonus,
+    pvpScore: bestPvpScore + communityPvpBonus + pvpSupportBonus + tierBonus + Math.round(bestRollScore * 0.45) + (hasMultiPerkCompression ? 20 : 0) + multiComboBonus,
     bestPveLabel,
     bestPvpLabel,
     selectableCombos,
@@ -790,8 +930,10 @@ export function evaluateWeaponVault(
     ...options,
   };
 
-  // Share known wishlistTotalRules across sibling copies of the same weapon name
+  // Share known wishlistTotalRules, topComboRules & perkCounts across sibling copies of the same weapon name
   const rulesByWeaponName = new Map<string, number>();
+  const topComboByWeaponName = new Map<string, number>();
+  const perkCountsByWeaponName = new Map<string, Record<string, number>>();
   for (const w of weapons) {
     const key = w.name.trim().toLowerCase();
     const count =
@@ -802,6 +944,16 @@ export function evaluateWeaponVault(
     if (count > 0) {
       rulesByWeaponName.set(key, Math.max(rulesByWeaponName.get(key) ?? 0, count));
     }
+    if (w.wishlistTopComboRules && w.wishlistTopComboRules > 0) {
+      topComboByWeaponName.set(key, Math.max(topComboByWeaponName.get(key) ?? 0, w.wishlistTopComboRules));
+    }
+    if (w.wishlistPerkCounts) {
+      const merged = perkCountsByWeaponName.get(key) ?? {};
+      for (const [pn, cnt] of Object.entries(w.wishlistPerkCounts)) {
+        merged[pn] = Math.max(merged[pn] ?? 0, cnt);
+      }
+      perkCountsByWeaponName.set(key, merged);
+    }
   }
 
   const groups = new Map<string, Array<{ weapon: WeaponItem; analysis: ComboAnalysis }>>();
@@ -811,11 +963,20 @@ export function evaluateWeaponVault(
       effectiveOptions.groupBy === 'archetype_element'
         ? `${weapon.damageType.toLowerCase()}::${weapon.weaponType.toLowerCase()}`
         : weapon.name.trim().toLowerCase();
-    const sharedTotalRules = rulesByWeaponName.get(weapon.name.trim().toLowerCase()) ?? 0;
+    const nameKey = weapon.name.trim().toLowerCase();
+    const sharedTotalRules = rulesByWeaponName.get(nameKey) ?? 0;
+    const sharedTopComboRules = topComboByWeaponName.get(nameKey) ?? 0;
+    const sharedPerkCounts = perkCountsByWeaponName.get(nameKey);
     const list = groups.get(key) ?? [];
     list.push({
       weapon,
-      analysis: analyzeWeaponPerks(weapon, effectiveOptions.useCommunityWishlist, sharedTotalRules),
+      analysis: analyzeWeaponPerks(
+        weapon,
+        effectiveOptions.useCommunityWishlist,
+        sharedTotalRules,
+        sharedTopComboRules,
+        sharedPerkCounts
+      ),
     });
     groups.set(key, list);
   }
@@ -895,7 +1056,7 @@ export function evaluateWeaponVault(
       evaluated: EvaluatedWeapon;
     }> = [];
 
-    const minPct = effectiveOptions.minCommunityWishlistPct;
+    const minGrade = effectiveOptions.minReviewGrade;
 
     for (const entry of group) {
       const { weapon, analysis } = entry;
@@ -1254,40 +1415,30 @@ export function evaluateWeaponVault(
           lowerTierCoveringKeeper ??
           sameTraitsKeeper ??
           bestPrimary;
+        const refLocation = formatWeaponLocation(referenceKeeper.weapon);
         const refCombo =
           referenceKeeper.analysis.bestPveLabel ??
           referenceKeeper.analysis.bestPvpLabel ??
           'stronger perks';
         const ownComboLabel = analysis.bestPveLabel ?? analysis.bestPvpLabel;
 
-        const bestPct = analysis.bestCommunitySharePct ?? 0;
-        const meetsCommunityThreshold =
-          analysis.hasWishlistData &&
-          (minPct === 0 ? analysis.hasCommunityMatch : bestPct >= minPct);
-
+        const meetsGradeThreshold = gradeMeetsThreshold(analysis.bestGrade, minGrade);
         const isStrictCoveredDuplicate = Boolean(exactKeeper || coveringKeeper);
         const higherTierThanKeeper = weapon.weaponTier > referenceKeeper.weapon.weaponTier;
 
-        // Protect any non-strictly-covered roll whose community rating meets the threshold (or unlisted weapon with meta synergy)
+        // Protect any non-strictly-covered roll whose popularity grade meets the threshold
         const shouldSendToReview =
           !isStrictCoveredDuplicate &&
-          (analysis.hasWishlistData
-            ? meetsCommunityThreshold ||
-              (higherTierThanKeeper &&
-                (analysis.hasPveSynergy || analysis.hasPvpDuelling || analysis.hasCommunityMatch))
-            : !belowMinTier &&
-              !sameTraitsKeeper &&
-              !effectiveOptions.shardNeedsReview &&
-              (analysis.hasPveSynergy || analysis.hasPvpDuelling || analysis.hasMetaUtility));
+          (meetsGradeThreshold ||
+            (higherTierThanKeeper &&
+              (analysis.hasPveSynergy || analysis.hasPvpDuelling || analysis.hasCommunityMatch)));
 
         if (shouldSendToReview) {
           const reviewHeadline = lowerTierCoveringKeeper
-            ? `Tier ${weapon.weaponTier} roll (${bestPct}% community rating) is higher tier than your Tier ${lowerTierCoveringKeeper.weapon.weaponTier} keeper — review before dismantling.`
+            ? `Tier ${weapon.weaponTier} roll (Grade ${analysis.bestGrade}) is higher tier than your Tier ${lowerTierCoveringKeeper.weapon.weaponTier} keeper (${formatWeaponLocation(lowerTierCoveringKeeper.weapon)}) — review before dismantling.`
             : sameTraitsKeeper
-              ? `Rated ${bestPct}% by community (above ${minPct}% threshold) with different barrel/mag options than your ${sameTraitsKeeper.weapon.name} (${sameTraitsKeeper.weapon.location}).`
-              : analysis.hasWishlistData
-                ? `Rated ${bestPct}% on community wishlists (above ${minPct}% threshold) — review against your Tier ${referenceKeeper.weapon.weaponTier} ${referenceKeeper.weapon.name} before dismantling.`
-                : `Distinct synergy roll (${ownComboLabel}) differs from your keeper (${refCombo}) — review before dismantling.`;
+              ? `Grade ${analysis.bestGrade} roll (meets ${minGrade}+ threshold) with different barrel/mag options than your ${sameTraitsKeeper.weapon.name} (${formatWeaponLocation(sameTraitsKeeper.weapon)}).`
+              : `Grade ${analysis.bestGrade} roll (meets ${minGrade}+ threshold) vs. your Tier ${referenceKeeper.weapon.weaponTier} ${referenceKeeper.weapon.name} (${referenceKeeper.analysis.bestGrade}, ${refLocation}) — review before dismantling.`;
 
           groupDrafts.push({
             entry,
@@ -1298,20 +1449,16 @@ export function evaluateWeaponVault(
               duplicateGroupSize: groupSize,
               betterCopyId: referenceKeeper.weapon.instanceId,
               betterCopyName: referenceKeeper.weapon.name,
-              betterCopyLocation: referenceKeeper.weapon.location,
+              betterCopyLocation: refLocation,
               bestComboLabel: ownComboLabel,
               bestCommunityMatch: analysis.bestCommunityMatch,
               roleTags:
                 analysis.roleTags.length > 0
                   ? analysis.roleTags
-                  : analysis.hasWishlistData
-                    ? [`${bestPct}% Community Roll`]
-                    : ['Alternate Synergy Roll'],
+                  : [`Grade ${analysis.bestGrade} Roll`],
               coachHeadline: reviewHeadline,
               coachDetails: [
-                analysis.hasWishlistData
-                  ? `Protected by your ${minPct}%+ community wishlist review threshold (best combo: ${bestPct}%).`
-                  : `Not redundant: your keeper in ${referenceKeeper.weapon.location} does not cover this exact perk combination.`,
+                `Best combo rated ${analysis.bestGrade} (${analysis.bestRollScore}/100), protected by your ${minGrade}+ review threshold.`,
                 ...analysis.perkNotes,
               ],
               score: activeScore,
@@ -1325,23 +1472,23 @@ export function evaluateWeaponVault(
             instanceId: weapon.instanceId,
             name: weapon.name,
             weaponTier: weapon.weaponTier,
-            location: weapon.location,
+            location: formatWeaponLocation(weapon),
           });
         }
 
         const reason = exactKeeper
-          ? `Exact perk duplicate across all columns of Tier ${exactKeeper.weapon.weaponTier} ${exactKeeper.weapon.name} in ${exactKeeper.weapon.location}`
+          ? `Exact perk duplicate across all columns of Tier ${exactKeeper.weapon.weaponTier} ${exactKeeper.weapon.name} (${formatWeaponLocation(exactKeeper.weapon)})`
           : coveringKeeper
-            ? `All barrels, mags, and traits already covered on your Tier ${coveringKeeper.weapon.weaponTier} ${coveringKeeper.weapon.name} in ${coveringKeeper.weapon.location}`
+            ? `All barrels, mags, and traits already covered on your Tier ${coveringKeeper.weapon.weaponTier} ${coveringKeeper.weapon.name} (${formatWeaponLocation(coveringKeeper.weapon)})`
             : analysis.hasWishlistData
-              ? `Best perk combo rated ${bestPct}% on community wishlists (below your ${minPct}% threshold) vs. Tier ${referenceKeeper.weapon.weaponTier} ${referenceKeeper.weapon.name} in ${referenceKeeper.weapon.location}`
+              ? `Best combo graded ${analysis.bestGrade} (below your ${minGrade} review threshold) vs. Tier ${referenceKeeper.weapon.weaponTier} ${referenceKeeper.weapon.name} (Grade ${referenceKeeper.analysis.bestGrade}, ${refLocation})`
               : sameTraitsKeeper
-                ? `Same trait pair (${ownComboLabel || 'Col 3 + 4'}) with weaker barrel/magazine options than Tier ${sameTraitsKeeper.weapon.weaponTier} ${sameTraitsKeeper.weapon.name} in ${sameTraitsKeeper.weapon.location}`
+                ? `Same trait pair (${ownComboLabel || 'Col 3 + 4'}) with weaker barrel/magazine options than Tier ${sameTraitsKeeper.weapon.weaponTier} ${sameTraitsKeeper.weapon.name} (${formatWeaponLocation(sameTraitsKeeper.weapon)})`
                 : analysis.hasCommunityTrashOnly
                   ? `Flagged as suboptimal in community wishlist compared to ${referenceKeeper.weapon.name}`
                   : effectiveOptions.groupBy === 'archetype_element'
-                    ? `Outclassed in ${weapon.damageType} ${weapon.weaponType} pool by Tier ${referenceKeeper.weapon.weaponTier} ${referenceKeeper.weapon.name} (${refCombo})`
-                    : `Outclassed by Tier ${referenceKeeper.weapon.weaponTier} ${referenceKeeper.weapon.name} in ${referenceKeeper.weapon.location} (${refCombo})`;
+                    ? `Graded ${analysis.bestGrade} in ${weapon.damageType} ${weapon.weaponType} pool — outclassed by Tier ${referenceKeeper.weapon.weaponTier} ${referenceKeeper.weapon.name} (Grade ${referenceKeeper.analysis.bestGrade})`
+                    : `Graded ${analysis.bestGrade} (below ${minGrade} threshold) — outclassed by Tier ${referenceKeeper.weapon.weaponTier} ${referenceKeeper.weapon.name} in ${refLocation} (Grade ${referenceKeeper.analysis.bestGrade})`;
 
         const reasons = [reason];
         if (belowMinTier && referenceKeeper.weapon.weaponTier >= effectiveOptions.minWeaponTier) {
@@ -1357,27 +1504,19 @@ export function evaluateWeaponVault(
             duplicateGroupSize: groupSize,
             betterCopyId: referenceKeeper.weapon.instanceId,
             betterCopyName: referenceKeeper.weapon.name,
-            betterCopyLocation: referenceKeeper.weapon.location,
+            betterCopyLocation: refLocation,
             roleTags: analysis.roleTags.length > 0 ? analysis.roleTags : ['Redundant Duplicate'],
             coachHeadline: exactKeeper
-              ? `Exact perk duplicate of your Tier ${exactKeeper.weapon.weaponTier} ${exactKeeper.weapon.name} (${exactKeeper.weapon.location}).`
+              ? `Exact perk duplicate of your Tier ${exactKeeper.weapon.weaponTier} ${exactKeeper.weapon.name} (${formatWeaponLocation(exactKeeper.weapon)}).`
               : coveringKeeper
-                ? `All barrels, mags, and traits already covered inside your Tier ${coveringKeeper.weapon.weaponTier} ${coveringKeeper.weapon.name} (${coveringKeeper.weapon.location}).`
-                : analysis.hasWishlistData
-                  ? `Low community rating (${bestPct}% < ${minPct}% threshold) — superseded by your Tier ${referenceKeeper.weapon.weaponTier} ${referenceKeeper.weapon.name} (${referenceKeeper.weapon.location}).`
-                  : sameTraitsKeeper
-                    ? `Same traits as your Tier ${sameTraitsKeeper.weapon.weaponTier} ${sameTraitsKeeper.weapon.name}, outclassed on barrel/magazine rolls.`
-                    : `Outclassed by your Tier ${referenceKeeper.weapon.weaponTier} ${referenceKeeper.weapon.name} (${refCombo}).`,
+                ? `All barrels, mags, and traits already covered inside your Tier ${coveringKeeper.weapon.weaponTier} ${coveringKeeper.weapon.name} (${formatWeaponLocation(coveringKeeper.weapon)}).`
+                : `Low roll grade (${analysis.bestGrade} < ${minGrade} threshold) — superseded by your Tier ${referenceKeeper.weapon.weaponTier} ${referenceKeeper.weapon.name} (${referenceKeeper.analysis.bestGrade}, ${refLocation}).`,
             coachDetails: [
               exactKeeper
-                ? `Identical perks across all columns to the copy kept in your ${exactKeeper.weapon.location}.`
+                ? `Identical perks across all columns to the copy kept in ${formatWeaponLocation(exactKeeper.weapon)}.`
                 : coveringKeeper
-                  ? `Your keeper in ${coveringKeeper.weapon.location} already includes every selectable barrel, magazine, trait, and origin perk on this copy.`
-                  : analysis.hasWishlistData
-                    ? `Community wishlists rate this roll's combinations at ${bestPct}%, below your ${minPct}% review threshold.`
-                    : sameTraitsKeeper
-                      ? `Your keeper in ${sameTraitsKeeper.weapon.location} has stronger barrel/magazine options or higher tier.`
-                      : `Compared against ${groupSize} ${effectiveOptions.groupBy === 'archetype_element' ? `${weapon.damageType} ${weapon.weaponType}` : weapon.name} copies; lacks a distinct community or meta synergy over your keeper.`,
+                  ? `Your keeper in ${formatWeaponLocation(coveringKeeper.weapon)} already includes every selectable barrel, magazine, trait, and origin perk on this copy.`
+                  : `Best combination graded ${analysis.bestGrade} (${analysis.bestRollScore}/100), below your ${minGrade} review threshold vs. ${refCombo}.`,
               ...analysis.perkNotes,
             ],
             cleanupReasons: reasons,
@@ -1389,17 +1528,19 @@ export function evaluateWeaponVault(
 
     for (const draft of groupDrafts) {
       const combos = draft.entry.analysis.selectableCombos;
+      const baseEval: EvaluatedWeapon = {
+        ...draft.evaluated,
+        bestGrade: draft.entry.analysis.bestGrade,
+        bestRollScore: draft.entry.analysis.bestRollScore,
+        selectableCombos: combos.length > 0 ? combos : undefined,
+      };
       if (draft.entry.weapon.instanceId === bestPrimary.weapon.instanceId && dominatedInGroup.length > 0) {
         results.push({
-          ...draft.evaluated,
-          selectableCombos: combos.length > 0 ? combos : undefined,
+          ...baseEval,
           replacesItems: dominatedInGroup,
         });
       } else {
-        results.push({
-          ...draft.evaluated,
-          selectableCombos: combos.length > 0 ? combos : undefined,
-        });
+        results.push(baseEval);
       }
     }
   }

@@ -60,6 +60,7 @@ export interface ArmorItem {
   locked: boolean;
   masterworked: boolean;
   location: 'Postmaster' | 'Inventory' | 'Vault' | 'Equipped';
+  locationClass?: GuardianClass;
   characterId: string;
   membershipType?: number;
   lootedAt?: string;
@@ -117,9 +118,12 @@ export interface WeaponItem {
   allPerkNames?: string[];
   originTrait?: string;
   wishlistTotalRules?: number;
+  wishlistTopComboRules?: number;
+  wishlistPerkCounts?: Record<string, number>;
   communityMatches?: CommunityRollMatch[];
   locked: boolean;
   location: 'Postmaster' | 'Inventory' | 'Vault' | 'Equipped';
+  locationClass?: GuardianClass;
   characterId: string;
   membershipType?: number;
   lootedAt?: string;
@@ -153,13 +157,33 @@ export interface ArmorCleanupOptions {
   protectSoleSetPiece: boolean;
 }
 
+export type RollGrade =
+  | 'S+'
+  | 'S'
+  | 'S-'
+  | 'A+'
+  | 'A'
+  | 'A-'
+  | 'B+'
+  | 'B'
+  | 'B-'
+  | 'C+'
+  | 'C'
+  | 'C-'
+  | 'D+'
+  | 'D'
+  | 'D-'
+  | 'F+'
+  | 'F'
+  | 'F-';
+
 export interface WeaponCleanupOptions {
   groupBy: 'name' | 'archetype_element';
   minWeaponTier: 1 | 2 | 3 | 4 | 5;
   keepSeparatePvpRoll: boolean;
   shardNeedsReview: boolean;
   useCommunityWishlist: boolean;
-  minCommunityWishlistPct: number;
+  minReviewGrade: RollGrade;
 }
 
 export interface MatchedStatTarget {
@@ -216,6 +240,8 @@ export interface SelectableComboInsight {
   label: string;
   role: 'PvE' | 'PvP' | 'PvE + PvP' | 'Buildcraft';
   matchScope?: 'full_roll' | 'traits_only' | 'synergy_only';
+  rollGrade: RollGrade;
+  rollScore: number;
   communitySharePct?: number;
   matchingRuleCount?: number;
   totalWeaponRules?: number;
@@ -237,6 +263,8 @@ export interface EvaluatedWeapon extends WeaponItem {
     location: string;
   }>;
   bestComboLabel?: string;
+  bestGrade?: RollGrade;
+  bestRollScore?: number;
   bestCommunityMatch?: CommunityRollMatch;
   selectableCombos?: SelectableComboInsight[];
   roleTags: string[];

@@ -793,6 +793,7 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
       ],
       originTrait: 'Bray Legacy',
       wishlistTotalRules: 50,
+      wishlistTopComboRules: 22,
       communityMatches: [
         {
           source: 'DIM Community Wishlist (voltron.txt)',
@@ -817,6 +818,7 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
       ],
       locked: true,
       location: 'Equipped',
+      locationClass: 'Titan',
       characterId: 'char-titan',
     },
     {

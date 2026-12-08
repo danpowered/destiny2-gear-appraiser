@@ -524,13 +524,16 @@ export async function fetchLiveDestinyProfile(accessToken: string): Promise<Guar
       .filter((id): id is string => Boolean(id))
   );
 
+  const charClassById = new Map(characters.map((c) => [c.characterId, c.guardianClass]));
+  const seenCollectedIds = new Set<string>();
+
   const armor: ArmorItem[] = [];
   const weapons: WeaponItem[] = [];
 
   for (const entry of collectedItems) {
     const raw = entry.raw;
     const instanceId = raw.itemInstanceId as string | undefined;
-    if (!instanceId) continue;
+    if (!instanceId || seenCollectedIds.has(instanceId)) continue;
 
     const def = manifest.items[String(raw.itemHash)];
     if (!def) continue;
@@ -540,6 +543,14 @@ export async function fetchLiveDestinyProfile(accessToken: string): Promise<Guar
 
     const inst = instances[instanceId];
     if (!inst) continue;
+
+    seenCollectedIds.add(instanceId);
+    const resolvedLocation: 'Postmaster' | 'Inventory' | 'Vault' | 'Equipped' =
+      entry.location === 'Equipped' && inst.isEquipped === false
+        ? 'Inventory'
+        : entry.location;
+    const locationClass =
+      resolvedLocation === 'Vault' ? undefined : charClassById.get(entry.characterId);
 
     const power = Number(inst.primaryStat?.value ?? 0);
     const locked = (Number(raw.state ?? 0) & 1) === 1;
@@ -616,7 +627,8 @@ export async function fetchLiveDestinyProfile(accessToken: string): Promise<Guar
         archetype: inferArchetype(stats, isArmor3),
         locked,
         masterworked,
-        location: entry.location,
+        location: resolvedLocation,
+        locationClass,
         characterId: entry.characterId,
         membershipType: chosen.membershipType,
         lootedAt: snapMeta?.lootedAt,
@@ -818,7 +830,8 @@ export async function fetchLiveDestinyProfile(accessToken: string): Promise<Guar
         allPerkNames: Array.from(allPerkNameSet),
         originTrait,
         locked,
-        location: entry.location,
+        location: resolvedLocation,
+        locationClass,
         characterId: entry.characterId,
         membershipType: chosen.membershipType,
         lootedAt: snapMeta?.lootedAt,

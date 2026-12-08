@@ -402,6 +402,68 @@ export function matchWeaponsAgainstWishlist(
     for (const p of weapon.column3Perks) registerPerk(3, p);
     for (const p of weapon.column4Perks) registerPerk(4, p);
 
+    // Track weapon-wide perk popularity & #1 most popular trait combo across ALL voltron rules
+    const globalPerkCounts = new Map<string, number>();
+    const globalPairCounts = new Map<string, number>();
+    const isSupportCatId = (catId: string): boolean =>
+      /barrel|tube|scope|sight|bowstring|blade|haft|magazine|batter|arrow|guard|bolt|origins|stock|grip/i.test(
+        catId
+      );
+
+    for (const rule of rules) {
+      if (rule.isTrash || rule.perkIds.length === 0) continue;
+      const seenPerRule = new Set<string>();
+      const traitPerksInRule: string[] = [];
+
+      for (const pid of rule.perkIds) {
+        const pDef = manifest.items[pid];
+        if (!pDef?.name) continue;
+        const norm = normalizePerkName(pDef.name);
+        if (!norm) continue;
+        if (!seenPerRule.has(norm)) {
+          seenPerRule.add(norm);
+          globalPerkCounts.set(norm, (globalPerkCounts.get(norm) ?? 0) + 1);
+        }
+        const catId = (pDef.plugCategoryIdentifier ?? '').toLowerCase();
+        if (!isSupportCatId(catId)) {
+          traitPerksInRule.push(norm);
+        }
+      }
+
+      let gPairKey = '';
+      if (traitPerksInRule.length >= 2) {
+        gPairKey = `${traitPerksInRule[0]}|${traitPerksInRule[1]}`;
+      } else if (rule.perkIds.length >= 2) {
+        const pA = manifest.items[rule.perkIds[rule.perkIds.length - 2]];
+        const pB = manifest.items[rule.perkIds[rule.perkIds.length - 1]];
+        if (pA?.name && pB?.name) {
+          gPairKey = `${normalizePerkName(pA.name)}|${normalizePerkName(pB.name)}`;
+        }
+      }
+      if (gPairKey) {
+        globalPairCounts.set(gPairKey, (globalPairCounts.get(gPairKey) ?? 0) + 1);
+      }
+    }
+
+    if (totalWeaponRules > 0) {
+      let topComboRules = 1;
+      for (const cnt of globalPairCounts.values()) {
+        if (cnt > topComboRules) topComboRules = cnt;
+      }
+      weapon.wishlistTopComboRules = topComboRules;
+
+      const perkCountsForWeapon: Record<string, number> = {};
+      for (const name of allNames) {
+        const cnt = globalPerkCounts.get(name);
+        if (cnt && cnt > 0) {
+          perkCountsForWeapon[name] = cnt;
+        }
+      }
+      if (Object.keys(perkCountsForWeapon).length > 0) {
+        weapon.wishlistPerkCounts = perkCountsForWeapon;
+      }
+    }
+
     // Track how many community rules support each matched trait pair on this weapon
     const pairRuleCount = new Map<string, number>();
     const candidateMatches: Array<{

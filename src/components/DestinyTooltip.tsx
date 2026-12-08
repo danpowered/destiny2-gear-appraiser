@@ -13,12 +13,69 @@ import type {
   ArmorStats,
   EvaluatedArmor,
   EvaluatedWeapon,
+  GuardianClass,
+  RollGrade,
   WeaponColumnKind,
   WeaponPerk,
   WeaponPerkColumn,
 } from '../types/destiny.ts';
 import type { TileEntry } from './DestinyItemTile.tsx';
 import { getTierDiamondColor } from './ItemVisual.tsx';
+
+function formatLocationLabel(
+  location: 'Postmaster' | 'Inventory' | 'Vault' | 'Equipped',
+  locationClass?: GuardianClass
+): string {
+  if (location === 'Vault') return 'Vault';
+  if (location === 'Equipped') {
+    return locationClass ? `Equipped (${locationClass})` : 'Equipped';
+  }
+  if (location === 'Postmaster') {
+    return locationClass ? `Postmaster (${locationClass})` : 'Postmaster';
+  }
+  return locationClass ? `${locationClass} Inventory` : 'Inventory';
+}
+
+function getGradeBadgeStyles(grade: RollGrade): {
+  badge: string;
+  bar: string;
+} {
+  const letter = grade[0];
+  if (letter === 'S') {
+    return {
+      badge: 'bg-[#E5A93C]/20 border-[#E5A93C]/65 text-[#F5DC56]',
+      bar: 'bg-[#E5A93C]/85',
+    };
+  }
+  if (letter === 'A') {
+    return {
+      badge: 'bg-emerald-500/20 border-emerald-400/60 text-emerald-300',
+      bar: 'bg-emerald-400/80',
+    };
+  }
+  if (letter === 'B') {
+    return {
+      badge: 'bg-sky-500/20 border-sky-400/60 text-sky-300',
+      bar: 'bg-sky-400/80',
+    };
+  }
+  if (letter === 'C') {
+    return {
+      badge: 'bg-white/10 border-white/25 text-slate-200',
+      bar: 'bg-slate-400/70',
+    };
+  }
+  if (letter === 'D') {
+    return {
+      badge: 'bg-orange-500/20 border-orange-400/55 text-orange-300',
+      bar: 'bg-orange-400/75',
+    };
+  }
+  return {
+    badge: 'bg-rose-500/20 border-rose-500/55 text-rose-300',
+    bar: 'bg-rose-500/75',
+  };
+}
 
 interface DestinyTooltipProps {
   entry: TileEntry;
@@ -138,7 +195,7 @@ function ArmorTooltipCard({
       {headerLabel && (
         <div className="px-3.5 py-1.5 bg-[#0B0E14] border-b border-white/10 text-[10px] font-mono uppercase tracking-wider text-sky-300 flex items-center justify-between">
           <span>{headerLabel}</span>
-          <span className="text-slate-400">{item.location}</span>
+          <span className="text-slate-400">{formatLocationLabel(item.location, item.locationClass)}</span>
         </div>
       )}
 
@@ -534,7 +591,7 @@ function WeaponTooltipCard({
       {headerLabel && (
         <div className="px-3.5 py-1.5 bg-[#0B0E14] border-b border-white/10 text-[10px] font-mono uppercase tracking-wider text-sky-300 flex items-center justify-between">
           <span>{headerLabel}</span>
-          <span className="text-slate-400">{item.location}</span>
+          <span className="text-slate-400">{formatLocationLabel(item.location, item.locationClass)}</span>
         </div>
       )}
 
@@ -564,7 +621,9 @@ function WeaponTooltipCard({
             </>
           )}
         </div>
-        <span className="font-mono text-[10px] text-slate-400">{item.location}</span>
+        <span className="font-mono text-[10px] text-slate-400">
+          {formatLocationLabel(item.location, item.locationClass)}
+        </span>
       </div>
 
       {/* 1. In-Game Perk Columns (All Columns, Icons Only, Selectable Options) */}
@@ -605,7 +664,7 @@ function WeaponTooltipCard({
         </div>
       </div>
 
-      {/* 2. Current Roll Possible Combinations & Community Wishlist Percentages */}
+      {/* 2. Current Roll Possible Combinations & Popularity Grade (F- to S+) */}
       <div className="px-3.5 py-2.5 bg-[#0F1420] border-t border-white/[0.08] space-y-2">
         <div className="flex items-center justify-between text-[11px] font-medium text-slate-300">
           <span>
@@ -613,9 +672,18 @@ function WeaponTooltipCard({
               ? `Roll Combinations (${item.selectableCombos.length})`
               : 'Current Roll'}
           </span>
-          <span className="text-[11px] text-emerald-300/90 font-mono tabular-nums">
-            Wishlist %
-          </span>
+          <div className="flex items-center gap-2 font-mono tabular-nums">
+            {item.bestGrade && (
+              <span
+                className={`px-1.5 py-0.5 text-[10px] font-bold rounded border leading-none ${
+                  getGradeBadgeStyles(item.bestGrade).badge
+                }`}
+              >
+                Best: {item.bestGrade}
+              </span>
+            )}
+            <span className="text-[11px] text-slate-400">Grade · Wishlist</span>
+          </div>
         </div>
 
         {item.selectableCombos && item.selectableCombos.length > 0 ? (
@@ -635,7 +703,9 @@ function WeaponTooltipCard({
                   ? 'Full roll'
                   : combo.matchScope === 'traits_only'
                     ? 'Traits match'
-                    : 'Meta synergy';
+                    : combo.rollScore >= 56
+                      ? 'Meta synergy'
+                      : 'Off-meta';
 
               const sharePct = combo.communitySharePct;
               const pctClass =
@@ -647,10 +717,7 @@ function WeaponTooltipCard({
                       ? 'text-sky-300'
                       : 'text-slate-400';
 
-              const barClass =
-                typeof sharePct === 'number' && sharePct >= 15
-                  ? 'bg-emerald-400/80'
-                  : 'bg-sky-400/70';
+              const gradeStyle = getGradeBadgeStyles(combo.rollGrade);
 
               const col3Perk = findPerkInColumns(displayColumns, 'trait1', combo.col3Name);
               const col4Perk = findPerkInColumns(displayColumns, 'trait2', combo.col4Name);
@@ -681,12 +748,17 @@ function WeaponTooltipCard({
                   title={
                     typeof combo.matchingRuleCount === 'number' &&
                     typeof combo.totalWeaponRules === 'number'
-                      ? `${combo.matchingRuleCount} of ${combo.totalWeaponRules} community wishlist rolls for this weapon (DIM voltron.txt)`
-                      : 'Weapon has no entries in DIM voltron.txt yet'
+                      ? `Grade ${combo.rollGrade} (${combo.rollScore}/100) · ${combo.matchingRuleCount} of ${combo.totalWeaponRules} community wishlist rolls (DIM voltron.txt)`
+                      : `Grade ${combo.rollGrade} (${combo.rollScore}/100) · Weapon has no entries in DIM voltron.txt yet`
                   }
                 >
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                      <span
+                        className={`inline-flex items-center justify-center min-w-[26px] px-1 py-0.5 text-[10px] font-mono font-bold rounded border leading-none shrink-0 ${gradeStyle.badge}`}
+                      >
+                        {combo.rollGrade}
+                      </span>
                       <span className="inline-flex items-center gap-1 text-slate-100 font-medium">
                         <PerkSocketBadge perk={col3Perk} kind="trait1" size="sm" />
                         <span className="truncate">{combo.col3Name}</span>
@@ -723,16 +795,12 @@ function WeaponTooltipCard({
                     </div>
                   )}
 
-                  {typeof sharePct === 'number' && (
-                    <div className="h-1 w-full rounded-full bg-white/[0.08] overflow-hidden">
-                      {sharePct > 0 && (
-                        <div
-                          className={`h-full ${barClass} rounded-full`}
-                          style={{ width: `${Math.min(100, Math.max(4, sharePct))}%` }}
-                        />
-                      )}
-                    </div>
-                  )}
+                  <div className="h-1 w-full rounded-full bg-white/[0.08] overflow-hidden">
+                    <div
+                      className={`h-full ${gradeStyle.bar} rounded-full`}
+                      style={{ width: `${Math.min(100, Math.max(5, combo.rollScore))}%` }}
+                    />
+                  </div>
                 </div>
               );
             })}
@@ -837,29 +905,30 @@ export function DestinyTooltip({
     if (entry.item.dominatedBy?.instanceId) {
       compareArmor = allArmor.find((a) => a.instanceId === entry.item.dominatedBy!.instanceId);
       if (compareArmor) {
+        const loc = formatLocationLabel(compareArmor.location, compareArmor.locationClass);
         compareArmorLabel =
           compareArmor.armorTier > entry.item.armorTier
-            ? `Higher-Tier in ${compareArmor.location}`
+            ? `Higher-Tier · ${loc}`
             : entry.item.dominatedBy.isNearDuplicate
-              ? `Almost Similar in ${compareArmor.location}`
-              : `Better Piece in ${compareArmor.location}`;
+              ? `Almost Similar · ${loc}`
+              : `Better Piece · ${loc}`;
       }
     } else if (entry.item.replacesItems && entry.item.replacesItems.length > 0) {
       compareArmor = allArmor.find((a) => a.instanceId === entry.item.replacesItems![0].instanceId);
       if (compareArmor) {
-        compareArmorLabel = `Replaces Piece in ${compareArmor.location}`;
+        compareArmorLabel = `Replaces Piece · ${formatLocationLabel(compareArmor.location, compareArmor.locationClass)}`;
       }
     }
   } else {
     if (entry.item.betterCopyId) {
       compareWeapon = allWeapons.find((w) => w.instanceId === entry.item.betterCopyId);
       if (compareWeapon) {
-        compareWeaponLabel = `Keeper Copy in ${compareWeapon.location}`;
+        compareWeaponLabel = `Keeper Copy · ${formatLocationLabel(compareWeapon.location, compareWeapon.locationClass)}`;
       }
     } else if (entry.item.replacesItems && entry.item.replacesItems.length > 0) {
       compareWeapon = allWeapons.find((w) => w.instanceId === entry.item.replacesItems![0].instanceId);
       if (compareWeapon) {
-        compareWeaponLabel = `Replaces Copy in ${compareWeapon.location}`;
+        compareWeaponLabel = `Replaces Copy · ${formatLocationLabel(compareWeapon.location, compareWeapon.locationClass)}`;
       }
     }
   }
