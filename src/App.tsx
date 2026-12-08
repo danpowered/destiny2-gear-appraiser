@@ -9,6 +9,7 @@ import {
   User,
 } from 'lucide-react';
 import { ApiLogsModal } from './components/ApiLogsModal.tsx';
+import { ArmorSetsModal } from './components/ArmorSetsModal.tsx';
 import { HelpModal } from './components/HelpModal.tsx';
 import { InventoryCleanupView } from './components/InventoryCleanupView.tsx';
 import { KeepArmorSetsPanel } from './components/KeepArmorSetsPanel.tsx';
@@ -271,6 +272,7 @@ export default function App() {
   const [bulkProgress, setBulkProgress] = useState<{ done: number; total: number } | null>(null);
   const [showHelp, setShowHelp] = useState(false);
   const [showApiLogs, setShowApiLogs] = useState(false);
+  const [showArmorSetsModal, setShowArmorSetsModal] = useState(false);
 
   const activeProfile = vaultSource === 'live' && liveProfile ? liveProfile : demoProfile;
 
@@ -707,6 +709,10 @@ export default function App() {
   };
 
   const jumpToSection = (sectionId: string) => {
+    if (sectionId === 'set-bonuses') {
+      setShowArmorSetsModal(true);
+      return;
+    }
     document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth' });
   };
 
@@ -747,12 +753,13 @@ export default function App() {
             >
               Inventory Cleanup
             </button>
-            <a
-              href="#set-bonuses"
-              className="hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+            <button
+              type="button"
+              onClick={() => setShowArmorSetsModal(true)}
+              className="hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               Set Bonuses
-            </a>
+            </button>
             <a
               href="#how-it-works"
               className="hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
@@ -1031,6 +1038,7 @@ export default function App() {
               keepSets={keepArmorSets}
               onKeepSetsChange={setKeepArmorSets}
               ownedSetCounts={ownedSetCounts}
+              onSeeMoreInfo={() => setShowArmorSetsModal(true)}
             />
           );
 
@@ -1084,12 +1092,7 @@ export default function App() {
         })()}
 
         {/* Reference Cheat Sheets */}
-        <ReferenceSections
-          armorSets={allArmorSets}
-          keepSets={keepArmorSets}
-          onToggleKeepSet={toggleKeepSet}
-          ownedSetCounts={ownedSetCounts}
-        />
+        <ReferenceSections />
       </main>
 
       <footer className="border-t border-white/[0.08] mt-16 py-8">
@@ -1115,6 +1118,14 @@ export default function App() {
         </div>
       </footer>
 
+      <ArmorSetsModal
+        open={showArmorSetsModal}
+        onClose={() => setShowArmorSetsModal(false)}
+        armorSets={allArmorSets}
+        keepSets={keepArmorSets}
+        onToggleKeepSet={toggleKeepSet}
+        ownedSetCounts={ownedSetCounts}
+      />
       <HelpModal
         open={showHelp}
         onClose={() => setShowHelp(false)}

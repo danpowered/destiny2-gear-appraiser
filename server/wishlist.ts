@@ -451,6 +451,7 @@ export function matchWeaponsAgainstWishlist(
         if (cnt > topComboRules) topComboRules = cnt;
       }
       weapon.wishlistTopComboRules = topComboRules;
+      weapon.wishlistDistinctPairs = globalPairCounts.size;
 
       const perkCountsForWeapon: Record<string, number> = {};
       for (const name of allNames) {

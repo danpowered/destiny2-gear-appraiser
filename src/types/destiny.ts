@@ -119,6 +119,7 @@ export interface WeaponItem {
   originTrait?: string;
   wishlistTotalRules?: number;
   wishlistTopComboRules?: number;
+  wishlistDistinctPairs?: number;
   wishlistPerkCounts?: Record<string, number>;
   communityMatches?: CommunityRollMatch[];
   locked: boolean;

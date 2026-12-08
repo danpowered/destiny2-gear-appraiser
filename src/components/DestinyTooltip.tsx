@@ -441,7 +441,7 @@ function PerkSocketBadge({
   perk: WeaponPerk;
   kind: WeaponColumnKind;
   isDiff?: boolean;
-  size?: 'md' | 'sm';
+  size?: 'md' | 'combo' | 'sm';
 }) {
   const [failed, setFailed] = useState(false);
 
@@ -451,9 +451,16 @@ function PerkSocketBadge({
 
   const diffRing = isDiff ? 'ring-2 ring-emerald-400/85 ring-offset-1 ring-offset-[#121724]' : '';
 
-  const outerSize = size === 'sm' ? 'w-[18px] h-[18px]' : 'w-9 h-9 sm:w-10 sm:h-10';
-  const imgSize = size === 'sm' ? 'w-3.5 h-3.5' : 'w-7 h-7 sm:w-8 sm:h-8';
-  const svgSize = size === 'sm' ? 'w-3 h-3' : 'w-5 h-5 sm:w-[22px] sm:h-[22px]';
+  const outerSize =
+    size === 'sm'
+      ? 'w-[18px] h-[18px]'
+      : size === 'combo'
+        ? 'w-[22px] h-[22px]'
+        : 'w-9 h-9 sm:w-10 sm:h-10';
+  const imgSize =
+    size === 'sm' ? 'w-3.5 h-3.5' : size === 'combo' ? 'w-4 h-4' : 'w-7 h-7 sm:w-8 sm:h-8';
+  const svgSize =
+    size === 'sm' ? 'w-3 h-3' : size === 'combo' ? 'w-3.5 h-3.5' : 'w-5 h-5 sm:w-[22px] sm:h-[22px]';
 
   return (
     <span
@@ -586,6 +593,19 @@ function WeaponTooltipCard({
     })
     .filter((x): x is { kind: WeaponColumnKind; perk: WeaponPerk } => Boolean(x));
 
+  const legendPerks: Array<{ kind: WeaponColumnKind; perk: WeaponPerk }> = [];
+  const seenLegendKeys = new Set<string>();
+  for (const col of displayColumns) {
+    for (const perk of col.perks) {
+      const key = `${col.kind}:${perk.name.replace(/^enhanced\s+/i, '').trim().toLowerCase()}`;
+      if (seenLegendKeys.has(key)) continue;
+      seenLegendKeys.add(key);
+      legendPerks.push({ kind: col.kind, perk });
+    }
+  }
+
+  const topCombos = item.selectableCombos ? item.selectableCombos.slice(0, 4) : [];
+
   return (
     <div className="w-[368px] sm:w-[440px] bg-[#10141E]/98 border border-white/20 rounded-md shadow-2xl overflow-hidden text-left">
       {headerLabel && (
@@ -664,12 +684,12 @@ function WeaponTooltipCard({
         </div>
       </div>
 
-      {/* 2. Current Roll Possible Combinations & Popularity Grade (F- to S+) */}
+      {/* 2. Top 4 Overall Combinations (Icons Only, All 5 Columns) */}
       <div className="px-3.5 py-2.5 bg-[#0F1420] border-t border-white/[0.08] space-y-2">
         <div className="flex items-center justify-between text-[11px] font-medium text-slate-300">
           <span>
-            {item.selectableCombos && item.selectableCombos.length > 0
-              ? `Roll Combinations (${item.selectableCombos.length})`
+            {topCombos.length > 0
+              ? `Top ${topCombos.length} Combo${topCombos.length === 1 ? '' : 's'}`
               : 'Current Roll'}
           </span>
           <div className="flex items-center gap-2 font-mono tabular-nums">
@@ -682,13 +702,13 @@ function WeaponTooltipCard({
                 Best: {item.bestGrade}
               </span>
             )}
-            <span className="text-[11px] text-slate-400">Grade · Wishlist</span>
+            <span className="text-[11px] text-slate-400">Overall</span>
           </div>
         </div>
 
-        {item.selectableCombos && item.selectableCombos.length > 0 ? (
+        {topCombos.length > 0 ? (
           <div className="space-y-2">
-            {item.selectableCombos.slice(0, 6).map((combo) => {
+            {topCombos.map((combo, idx) => {
               const roleTextClass =
                 combo.role === 'PvP'
                   ? 'text-rose-300'
@@ -697,15 +717,6 @@ function WeaponTooltipCard({
                     : combo.role === 'Buildcraft'
                       ? 'text-sky-300'
                       : 'text-emerald-300';
-
-              const scopeLabel =
-                combo.matchScope === 'full_roll'
-                  ? 'Full roll'
-                  : combo.matchScope === 'traits_only'
-                    ? 'Traits match'
-                    : combo.rollScore >= 56
-                      ? 'Meta synergy'
-                      : 'Off-meta';
 
               const sharePct = combo.communitySharePct;
               const pctClass =
@@ -719,81 +730,77 @@ function WeaponTooltipCard({
 
               const gradeStyle = getGradeBadgeStyles(combo.rollGrade);
 
+              const barrelPerk = combo.barrelName
+                ? findPerkInColumns(displayColumns, 'barrel', combo.barrelName)
+                : undefined;
+              const magPerk = combo.magName
+                ? findPerkInColumns(displayColumns, 'magazine', combo.magName)
+                : undefined;
               const col3Perk = findPerkInColumns(displayColumns, 'trait1', combo.col3Name);
               const col4Perk = findPerkInColumns(displayColumns, 'trait2', combo.col4Name);
-              const supportEntries: Array<{ kind: WeaponColumnKind; perk: WeaponPerk }> = [];
-              if (combo.barrelName) {
-                supportEntries.push({
-                  kind: 'barrel',
-                  perk: findPerkInColumns(displayColumns, 'barrel', combo.barrelName),
-                });
-              }
-              if (combo.magName) {
-                supportEntries.push({
-                  kind: 'magazine',
-                  perk: findPerkInColumns(displayColumns, 'magazine', combo.magName),
-                });
-              }
-              if (combo.originName) {
-                supportEntries.push({
-                  kind: 'origin',
-                  perk: findPerkInColumns(displayColumns, 'origin', combo.originName),
-                });
-              }
+              const originPerk = combo.originName
+                ? findPerkInColumns(displayColumns, 'origin', combo.originName)
+                : undefined;
+
+              const comboKey = `${combo.barrelName ?? ''}-${combo.magName ?? ''}-${combo.col3Name}-${combo.col4Name}-${combo.originName ?? ''}-${idx}`;
+              const fullComboLabel = [
+                combo.barrelName,
+                combo.magName,
+                combo.col3Name,
+                combo.col4Name,
+                combo.originName,
+              ]
+                .filter(Boolean)
+                .join(' · ');
 
               return (
                 <div
-                  key={combo.label}
+                  key={comboKey}
                   className="pb-1.5 border-b border-white/[0.06] last:border-b-0 last:pb-0 space-y-1.5"
                   title={
                     typeof combo.matchingRuleCount === 'number' &&
                     typeof combo.totalWeaponRules === 'number'
-                      ? `Grade ${combo.rollGrade} (${combo.rollScore}/100) · ${combo.matchingRuleCount} of ${combo.totalWeaponRules} community wishlist rolls (DIM voltron.txt)`
-                      : `Grade ${combo.rollGrade} (${combo.rollScore}/100) · Weapon has no entries in DIM voltron.txt yet`
+                      ? `${fullComboLabel} — Overall ${combo.rollGrade} (${combo.rollScore}/100) · ${combo.matchingRuleCount} of ${combo.totalWeaponRules} community wishlist rolls`
+                      : `${fullComboLabel} — Overall ${combo.rollGrade} (${combo.rollScore}/100)`
                   }
                 >
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                  <div className="flex items-center justify-between gap-2 text-xs whitespace-nowrap">
+                    <div className="flex items-center gap-1.5 min-w-0">
                       <span
                         className={`inline-flex items-center justify-center min-w-[26px] px-1 py-0.5 text-[10px] font-mono font-bold rounded border leading-none shrink-0 ${gradeStyle.badge}`}
                       >
                         {combo.rollGrade}
                       </span>
-                      <span className="inline-flex items-center gap-1 text-slate-100 font-medium">
-                        <PerkSocketBadge perk={col3Perk} kind="trait1" size="sm" />
-                        <span className="truncate">{combo.col3Name}</span>
-                      </span>
-                      <span className="text-slate-500">+</span>
-                      <span className="inline-flex items-center gap-1 text-slate-100 font-medium">
-                        <PerkSocketBadge perk={col4Perk} kind="trait2" size="sm" />
-                        <span className="truncate">{combo.col4Name}</span>
-                      </span>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        {barrelPerk && <PerkSocketBadge perk={barrelPerk} kind="barrel" size="combo" />}
+                        {magPerk && <PerkSocketBadge perk={magPerk} kind="magazine" size="combo" />}
+                        {(barrelPerk || magPerk) && (
+                          <span className="w-px h-3.5 bg-white/15 mx-0.5" aria-hidden="true" />
+                        )}
+                        <PerkSocketBadge perk={col3Perk} kind="trait1" size="combo" />
+                        <PerkSocketBadge perk={col4Perk} kind="trait2" size="combo" />
+                        {originPerk && (
+                          <>
+                            <span className="w-px h-3.5 bg-white/15 mx-0.5" aria-hidden="true" />
+                            <PerkSocketBadge perk={originPerk} kind="origin" size="combo" />
+                          </>
+                        )}
+                      </div>
                     </div>
+
                     <div className="flex items-center gap-1.5 text-[11px] shrink-0 font-mono tabular-nums">
                       <span className={roleTextClass}>{combo.role}</span>
                       <span className="text-slate-600">·</span>
-                      <span className={`font-semibold ${pctClass}`}>
-                        {typeof sharePct === 'number' ? `${sharePct}%` : 'Unlisted'}
-                      </span>
+                      <span className="text-slate-200 font-semibold">{combo.rollScore}</span>
+                      {typeof sharePct === 'number' && (
+                        <>
+                          <span className="text-slate-600">·</span>
+                          <span className={pctClass}>{sharePct}%</span>
+                        </>
+                      )}
                     </div>
                   </div>
-
-                  {supportEntries.length > 0 && (
-                    <div className="flex items-center justify-between gap-2 text-[10px] text-slate-300 whitespace-nowrap">
-                      <div className="flex items-center flex-nowrap gap-x-2 min-w-0 flex-1 overflow-hidden">
-                        {supportEntries.map(({ kind, perk }) => (
-                          <span
-                            key={`${kind}-${perk.name}`}
-                            className="inline-flex items-center gap-1 min-w-0 shrink"
-                          >
-                            <PerkSocketBadge perk={perk} kind={kind} size="sm" />
-                            <span className="truncate">{perk.name}</span>
-                          </span>
-                        ))}
-                      </div>
-                      <span className="shrink-0 text-slate-500">{scopeLabel}</span>
-                    </div>
-                  )}
 
                   <div className="h-1 w-full rounded-full bg-white/[0.08] overflow-hidden">
                     <div
@@ -807,16 +814,15 @@ function WeaponTooltipCard({
           </div>
         ) : (
           <div className="flex items-center justify-between gap-2 text-[11px] text-slate-300">
-            <div className="flex items-center flex-wrap gap-x-2 gap-y-1 min-w-0">
+            <div className="flex items-center gap-1 min-w-0">
               {activeFallbackPerks.length > 0 ? (
-                activeFallbackPerks.map(({ kind, perk }) => (
-                  <span
-                    key={`${kind}-${perk.name}`}
-                    className="inline-flex items-center gap-1 min-w-0"
-                  >
-                    <PerkSocketBadge perk={perk} kind={kind} size="sm" />
-                    <span className="truncate">{perk.name}</span>
-                  </span>
+                activeFallbackPerks.map(({ kind, perk }, idx) => (
+                  <PerkSocketBadge
+                    key={`${kind}-${perk.name}-${idx}`}
+                    perk={perk}
+                    kind={kind}
+                    size="combo"
+                  />
                 ))
               ) : (
                 <span className="text-slate-500">No perks parsed</span>
@@ -877,6 +883,32 @@ function WeaponTooltipCard({
               </li>
             ))}
           </ul>
+        </div>
+      )}
+
+      {/* 4. Compact Perk Legend */}
+      {legendPerks.length > 0 && (
+        <div className="px-3.5 py-2 bg-[#090C13] border-t border-white/[0.08]">
+          <div className="text-[10px] font-mono uppercase tracking-wider text-slate-500 mb-1.5">
+            Perk Legend
+          </div>
+          <div className="grid grid-cols-2 gap-x-2.5 gap-y-1">
+            {legendPerks.map(({ kind, perk }, idx) => (
+              <div
+                key={`legend-${kind}-${perk.name}-${idx}`}
+                className="flex items-center gap-1.5 min-w-0"
+              >
+                <PerkSocketBadge perk={perk} kind={kind} size="sm" />
+                <span
+                  className={`text-[10px] truncate ${
+                    perk.isActive ? 'text-slate-200 font-medium' : 'text-slate-400'
+                  }`}
+                >
+                  {perk.name}
+                </span>
+              </div>
+            ))}
+          </div>
         </div>
       )}
     </div>
