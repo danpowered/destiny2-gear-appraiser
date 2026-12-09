@@ -33,6 +33,7 @@ import type {
   ArmorCleanupOptions,
   ArmorSetBonus,
   ArmorStatTarget,
+  CrowdWishlistStats,
   GuardianProfile,
   WeaponCleanupOptions,
 } from './types/destiny.ts';
@@ -258,6 +259,25 @@ export default function App() {
     };
   }, []);
 
+  const [fallbackCrowdStats, setFallbackCrowdStats] = useState<CrowdWishlistStats | undefined>(undefined);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/destiny/wishlist?stats=1')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { crowdStats?: CrowdWishlistStats } | null) => {
+        if (!cancelled && data?.crowdStats) {
+          setFallbackCrowdStats(data.crowdStats);
+        }
+      })
+      .catch(() => {
+        // Ignore offline wishlist stats error; static fallback remains active
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // Cleanup Mode exposed thresholds & archetype targeting
   const [armorCleanupOptions, setArmorCleanupOptions] = useState<ArmorCleanupOptions>(
     DEFAULT_ARMOR_CLEANUP_OPTIONS
@@ -465,9 +485,16 @@ export default function App() {
     [activeProfile.armor, statTargets, keepArmorSets, shardOffTargetRolls, assumeMasterworked]
   );
 
+  const effectiveCrowdStats = activeProfile.crowdStats ?? fallbackCrowdStats;
+
   const latestEvaluatedWeapons = useMemo(
-    () => evaluateWeaponVault(activeProfile.weapons, DEFAULT_WEAPON_CLEANUP_OPTIONS),
-    [activeProfile.weapons]
+    () =>
+      evaluateWeaponVault(
+        activeProfile.weapons,
+        DEFAULT_WEAPON_CLEANUP_OPTIONS,
+        effectiveCrowdStats
+      ),
+    [activeProfile.weapons, effectiveCrowdStats]
   );
 
   // Threshold-driven evaluation for Full Inventory Cleanup
@@ -488,8 +515,8 @@ export default function App() {
   );
 
   const cleanupEvaluatedWeapons = useMemo(
-    () => evaluateWeaponVault(activeProfile.weapons, weaponCleanupOptions),
-    [activeProfile.weapons, weaponCleanupOptions]
+    () => evaluateWeaponVault(activeProfile.weapons, weaponCleanupOptions, effectiveCrowdStats),
+    [activeProfile.weapons, weaponCleanupOptions, effectiveCrowdStats]
   );
 
   const latestBadge = useMemo(() => {

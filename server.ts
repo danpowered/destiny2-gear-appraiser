@@ -12,7 +12,7 @@ import {
 } from './server/bungie.ts';
 import { addLog, getLogs, getMemoryStats } from './server/logger.ts';
 import { getManifestBundle, getManifestStatus } from './server/manifest.ts';
-import { getWishlistBundle, getWishlistStatus } from './server/wishlist.ts';
+import { getGlobalCrowdStats, getWishlistBundle, getWishlistStatus } from './server/wishlist.ts';
 import {
   clearSessionCookie,
   getAndClearOAuthStateCookie,
@@ -304,14 +304,21 @@ async function startServer() {
     }
   });
 
-  // Community Wishlist (DIM voltron.txt) caching service
+  // Community Wishlist (DIM choosy_voltron.txt) caching service
   app.get('/api/destiny/wishlist', async (req, res) => {
     try {
-      const shouldLoad = req.query.load === '1' || req.query.refresh === '1';
+      const shouldLoad = req.query.load === '1' || req.query.refresh === '1' || req.query.stats === '1';
+      let bundle = null;
       if (shouldLoad) {
-        await getWishlistBundle(req.query.refresh === '1');
+        bundle = await getWishlistBundle(req.query.refresh === '1');
       }
       const status = await getWishlistStatus();
+      if (req.query.stats === '1') {
+        const manifest = await getManifestBundle(false).catch(() => null);
+        const crowdStats = getGlobalCrowdStats(bundle, manifest);
+        res.json({ ...status, crowdStats });
+        return;
+      }
       res.json(status);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to inspect community wishlist';

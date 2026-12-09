@@ -476,13 +476,13 @@ export function InventoryCleanupView({
               <div className="space-y-1.5">
                 <div className="font-semibold text-sky-300">How Weapon Roll Grades (F- to S+) Work</div>
                 <p className="text-slate-400">
-                  <strong className="text-slate-200">1. Main Traits (~50%):</strong> Pairs that feed each other (like Ammo/Reload + Damage or Subclass Verbs) score highest. Weak or conflicting traits cap the roll at D/F.
+                  <strong className="text-slate-200">1. Crowd-Sourced Traits (~50%):</strong> Combines how often <code className="text-sky-300">choosy_voltron.txt</code> curators pair the main traits across weapons with fallback PvE/PvP loop synergy.
                 </p>
                 <p className="text-slate-400">
-                  <strong className="text-slate-200">2. Barrel, Mag &amp; Origin (~25%):</strong> Strong support perks lift synergistic traits into A/S+, but cannot carry a weak trait pair.
+                  <strong className="text-slate-200">2. Barrel, Mag &amp; Origin (~25%):</strong> Ranks support perks primarily by community adoption in <code className="text-sky-300">choosy_voltron.txt</code>.
                 </p>
                 <p className="text-slate-400">
-                  <strong className="text-slate-200">3. Community Wishlist (WL %):</strong> Checks DIM’s curated <code className="text-sky-300">voltron.txt</code>. <strong className="text-slate-200">WL %</strong> is the share of curator rules for that gun—not Light.gg’s global player ownership %.
+                  <strong className="text-slate-200">3. Community Wishlist (WL %):</strong> Checks DIM’s stricter <code className="text-sky-300">choosy_voltron.txt</code> (including trash flags). <strong className="text-slate-200">WL %</strong> is the share of curator rules for that gun—not Light.gg’s private player-ownership %.
                 </p>
               </div>
               <div className="space-y-1.5">
@@ -613,7 +613,7 @@ export function InventoryCleanupView({
                 <div className="flex flex-wrap gap-4 text-[11px]">
                   <label
                     className="inline-flex items-center gap-1.5 text-slate-300 cursor-pointer select-none"
-                    title="Boosts combos recommended by DIM's community wishlist (voltron.txt)"
+                    title="Uses DIM's stricter choosy_voltron.txt wishlist & crowd-sourced perk popularity"
                   >
                     <input
                       type="checkbox"
@@ -626,7 +626,7 @@ export function InventoryCleanupView({
                       }
                       className="rounded accent-emerald-400"
                     />
-                    <span>Use Community Wishlist (voltron.txt)</span>
+                    <span>Use Community Wishlist (choosy_voltron.txt)</span>
                   </label>
 
                   <label

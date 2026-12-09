@@ -961,7 +961,7 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
       originTrait: 'Roar of Battle',
       communityMatches: [
         {
-          source: 'DIM Community Wishlist (voltron.txt)',
+          source: 'DIM Community Wishlist (choosy_voltron.txt)',
           matchType: 'exact',
           tags: ['PvE', 'Stasis-Build'],
           notes: 'Rimestealer + Headstone turns precision kills into Frost Armor and Stasis crystals.',
@@ -1041,7 +1041,7 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
       originTrait: 'Roar of Battle',
       communityMatches: [
         {
-          source: 'DIM Community Wishlist (voltron.txt)',
+          source: 'DIM Community Wishlist (choosy_voltron.txt)',
           matchType: 'exact',
           tags: ['PvP', 'M+KB', 'Controller'],
           notes: 'Keep Away + Opening Shot maximizes 140rpm Hand Cannon consistency in Trials & Crucible.',
@@ -1187,7 +1187,7 @@ export const DEMO_VAULT_PROFILE: GuardianProfile = {
       originTrait: 'Explosive Pact',
       communityMatches: [
         {
-          source: 'DIM Community Wishlist (voltron.txt)',
+          source: 'DIM Community Wishlist (choosy_voltron.txt)',
           matchType: 'exact',
           tags: ['PvE', 'Raid', 'Boss-DPS'],
           notes: 'Reconstruction + Bait and Switch remains a premier raid boss damage Rocket Launcher roll.',

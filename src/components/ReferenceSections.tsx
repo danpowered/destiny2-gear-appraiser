@@ -108,13 +108,13 @@ export function ReferenceSections() {
             </p>
             <ul className="text-xs text-slate-300 space-y-1 leading-relaxed list-disc pl-4">
               <li>
-                <strong className="text-white">Main Trait Synergy (~50%):</strong> Pairs that reinforce a gameplay loop (like Ammo/Reload + Damage or Subclass Verbs) score highest. Weak or conflicting traits (e.g., <em>Supercharged Magazine + Onslaught</em>) cap the roll at D/F.
+                <strong className="text-white">Crowd-Sourced Trait Synergy (~50%):</strong> Measures how broadly <code className="text-sky-300">choosy_voltron.txt</code> curators endorse both the perks and their pairing across Destiny 2, using PvE/PvP loop rules as fallback when crowd data is sparse.
               </li>
               <li>
-                <strong className="text-white">Barrel, Mag &amp; Origin (~25%):</strong> Top choices (like <em>Arrowhead Brake</em> or <em>Appended Mag</em>) boost great trait pairs into S+, but only add partial credit if the main traits don’t click.
+                <strong className="text-white">Barrel, Mag &amp; Origin (~25%):</strong> Support perks are ranked primarily by their community adoption rate in <code className="text-sky-300">choosy_voltron.txt</code>.
               </li>
               <li>
-                <strong className="text-white">Community Wishlist (WL %):</strong> Checks DIM’s curated <code className="text-sky-300">voltron.txt</code>. <strong className="text-white">WL %</strong> is the share of community wishlist entries for that weapon—not Light.gg’s private player-ownership %.
+                <strong className="text-white">Community Wishlist (WL %):</strong> Uses DIM’s stricter <code className="text-sky-300">choosy_voltron.txt</code> (including negative trash flags). <strong className="text-white">WL %</strong> is the share of community wishlist entries for that weapon—not Light.gg’s private player-ownership %.
               </li>
             </ul>
           </div>

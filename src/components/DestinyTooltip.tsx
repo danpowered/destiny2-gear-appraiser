@@ -837,9 +837,9 @@ function WeaponTooltipCard({
                     typeof sharePct === 'number' &&
                     typeof combo.matchingRuleCount === 'number' &&
                     typeof combo.totalWeaponRules === 'number'
-                      ? `${fullComboLabel} — Overall ${combo.rollGrade} (${combo.rollScore}/100) · ${sharePct}% of DIM voltron.txt rules (${combo.matchingRuleCount}/${combo.totalWeaponRules})`
+                      ? `${fullComboLabel} — Overall ${combo.rollGrade} (${combo.rollScore}/100) · ${sharePct}% of DIM choosy_voltron.txt rules (${combo.matchingRuleCount}/${combo.totalWeaponRules})`
                       : combo.isDilutedWishlist && combo.isWishlistMatch
-                        ? `${fullComboLabel} — Overall ${combo.rollGrade} (${combo.rollScore}/100) · Listed in DIM voltron.txt (flat multi-roll grid; score reflects 5-column perk synergy)`
+                        ? `${fullComboLabel} — Overall ${combo.rollGrade} (${combo.rollScore}/100) · Listed in DIM choosy_voltron.txt (flat multi-roll grid; score reflects crowd + 5-column synergy)`
                         : `${fullComboLabel} — Overall ${combo.rollGrade} (${combo.rollScore}/100)`
                   }
                 >
@@ -880,8 +880,8 @@ function WeaponTooltipCard({
                               title={
                                 typeof combo.matchingRuleCount === 'number' &&
                                 typeof combo.totalWeaponRules === 'number'
-                                  ? `${combo.matchingRuleCount} of ${combo.totalWeaponRules} DIM voltron.txt rules for this weapon`
-                                  : 'Share of DIM voltron.txt wishlist rules for this weapon'
+                                  ? `${combo.matchingRuleCount} of ${combo.totalWeaponRules} DIM choosy_voltron.txt rules for this weapon`
+                                  : 'Share of DIM choosy_voltron.txt wishlist rules for this weapon'
                               }
                             >
                               WL {sharePct}%
@@ -891,7 +891,7 @@ function WeaponTooltipCard({
                           combo.isWishlistMatch && (
                             <>
                               <span className="text-slate-600">·</span>
-                              <span className="text-sky-300" title="Matched in DIM voltron.txt wishlist">
+                              <span className="text-sky-300" title="Matched in DIM choosy_voltron.txt wishlist">
                                 WL
                               </span>
                             </>

@@ -1,15 +1,21 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import type { CommunityRollMatch, WeaponItem } from '../src/types/destiny.ts';
+import type {
+  CommunityRollMatch,
+  CrowdPairStat,
+  CrowdPerkStat,
+  CrowdWishlistStats,
+  WeaponItem,
+} from '../src/types/destiny.ts';
 import { addLog } from './logger.ts';
 import type { ManifestBundle } from './manifest.ts';
 
-const VOLTRON_URL =
-  'https://raw.githubusercontent.com/48klocs/dim-wish-list-sources/master/voltron.txt';
+const CHOOSY_VOLTRON_URL =
+  'https://raw.githubusercontent.com/48klocs/dim-wish-list-sources/master/choosy_voltron.txt';
 const ALLOWED_HOSTS = new Set(['raw.githubusercontent.com', 'gist.githubusercontent.com']);
 const CACHE_DIR = '/tmp/vanguard-vault-manifest';
-const CACHE_FILE = path.join(CACHE_DIR, 'voltron-wishlist.json');
-const WISHLIST_SCHEMA_VERSION = 1;
+const CACHE_FILE = path.join(CACHE_DIR, 'choosy-voltron-wishlist.json');
+const WISHLIST_SCHEMA_VERSION = 2;
 const CACHE_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
 
 interface CompactWishlistRule {
@@ -36,6 +42,8 @@ export interface WishlistBundle {
 
 let memoryBundle: WishlistBundle | null = null;
 let inFlightPromise: Promise<WishlistBundle> | null = null;
+let cachedCrowdKey: string | null = null;
+let cachedCrowdStats: CrowdWishlistStats | null = null;
 
 function validateAllowedSourceUrl(rawUrl: string): string {
   const parsed = new URL(rawUrl);
@@ -88,7 +96,7 @@ function parseNoteAndTags(rawNote: string): CompactNoteEntry {
   };
 }
 
-export function parseDimWishlistText(text: string, sourceUrl = VOLTRON_URL): WishlistBundle {
+export function parseDimWishlistText(text: string, sourceUrl = CHOOSY_VOLTRON_URL): WishlistBundle {
   const notesTable: CompactNoteEntry[] = [];
   const noteKeyToIdx = new Map<string, number>();
   const byItemHash: Record<string, CompactWishlistRule[]> = {};
@@ -150,9 +158,6 @@ export function parseDimWishlistText(text: string, sourceUrl = VOLTRON_URL): Wis
           .filter((p) => /^\d+$/.test(p))
       : [];
 
-    // Skip wildcard empty trash entries
-    if (isTrash && perkIds.length === 0) continue;
-
     const effectiveNote = inlineNote || blockNote;
     const noteIdx = internNote(effectiveNote);
 
@@ -163,7 +168,7 @@ export function parseDimWishlistText(text: string, sourceUrl = VOLTRON_URL): Wis
 
   return {
     schemaVersion: WISHLIST_SCHEMA_VERSION,
-    sourceName: 'DIM Community Wishlist (voltron.txt)',
+    sourceName: 'DIM Community Wishlist (choosy_voltron.txt)',
     sourceUrl,
     fetchedAt: new Date().toISOString(),
     totalRules,
@@ -194,7 +199,7 @@ export async function getWishlistStatus(): Promise<{
   if (!memoryBundle) {
     return {
       loaded: false,
-      sourceName: 'DIM Community Wishlist (voltron.txt)',
+      sourceName: 'DIM Community Wishlist (choosy_voltron.txt)',
       fetchedAt: null,
       totalRules: 0,
       weaponCount: 0,
@@ -230,7 +235,7 @@ export async function getWishlistBundle(forceRefresh = false): Promise<WishlistB
         Date.now() - age < CACHE_TTL_MS
       ) {
         memoryBundle = parsed;
-        addLog('info', 'Wishlist', `Loaded DIM voltron.txt cache (${parsed.totalRules} rules, ${parsed.weaponCount} weapons)`);
+        addLog('info', 'Wishlist', `Loaded DIM choosy_voltron.txt cache (${parsed.totalRules} rules, ${parsed.weaponCount} weapons)`);
         return memoryBundle;
       }
     } catch {
@@ -244,7 +249,7 @@ export async function getWishlistBundle(forceRefresh = false): Promise<WishlistB
 
   inFlightPromise = (async () => {
     const started = Date.now();
-    const safeUrl = validateAllowedSourceUrl(VOLTRON_URL);
+    const safeUrl = validateAllowedSourceUrl(CHOOSY_VOLTRON_URL);
     const res = await fetch(safeUrl, {
       headers: { Accept: 'text/plain' },
       signal: AbortSignal.timeout(25_000),
@@ -257,6 +262,8 @@ export async function getWishlistBundle(forceRefresh = false): Promise<WishlistB
     const rawText = await res.text();
     const parsed = parseDimWishlistText(rawText, safeUrl);
     memoryBundle = parsed;
+    cachedCrowdKey = null;
+    cachedCrowdStats = null;
 
     try {
       await fs.mkdir(CACHE_DIR, { recursive: true });
@@ -268,7 +275,7 @@ export async function getWishlistBundle(forceRefresh = false): Promise<WishlistB
     addLog(
       'info',
       'Wishlist',
-      `Synced DIM voltron.txt (${parsed.totalRules} rules across ${parsed.weaponCount} weapons)`,
+      `Synced DIM choosy_voltron.txt (${parsed.totalRules} rules across ${parsed.weaponCount} weapons)`,
       { durationMs: Date.now() - started }
     );
     return parsed;
@@ -293,19 +300,183 @@ function stripVariantSuffix(name: string): string {
     .toLowerCase();
 }
 
+function isSupportPlugCategory(catId: string): boolean {
+  return /barrel|tube|scope|sight|bowstring|blade|haft|magazine|batter|arrow|guard|bolt|origins|stock|grip/i.test(
+    catId
+  );
+}
+
+function classifyNoteRoles(note: CompactNoteEntry | undefined): { isPve: boolean; isPvp: boolean } {
+  const hay = `${(note?.tags ?? []).join(' ')} ${note?.notes ?? ''}`.toLowerCase();
+  const isPvp = /\bpvp\b|\bcrucible\b|\btrials\b/.test(hay);
+  const isPve =
+    /\bpve\b|\bendgame\b|\braid\b|\bgm\b|\bdungeon\b|\badd\b|\bboss\b|\bdps\b/.test(hay) || !isPvp;
+  return { isPve, isPvp };
+}
+
+export function getGlobalCrowdStats(
+  wishlist: WishlistBundle | null,
+  manifest: ManifestBundle | null
+): CrowdWishlistStats | undefined {
+  if (!wishlist || !manifest) return undefined;
+  const cacheKey = `${wishlist.fetchedAt}::${manifest.version}`;
+  if (cachedCrowdKey === cacheKey && cachedCrowdStats) {
+    return cachedCrowdStats;
+  }
+
+  const perkAgg = new Map<
+    string,
+    { weapons: number; shareSum: number; totalRules: number; pveRules: number; pvpRules: number }
+  >();
+  const pairAgg = new Map<
+    string,
+    { weapons: number; shareSum: number; totalRules: number; pveRules: number; pvpRules: number }
+  >();
+
+  let positiveWeaponCount = 0;
+
+  for (const rules of Object.values(wishlist.byItemHash)) {
+    const posRules = rules.filter((r) => !r.isTrash && r.perkIds.length > 0);
+    if (posRules.length === 0) continue;
+    positiveWeaponCount++;
+    const totalW = posRules.length;
+
+    const wPerkCounts = new Map<string, { count: number; pve: number; pvp: number }>();
+    const wPairCounts = new Map<string, { count: number; pve: number; pvp: number }>();
+
+    for (const rule of posRules) {
+      const { isPve, isPvp } = classifyNoteRoles(wishlist.notesTable[rule.noteIdx]);
+      const seenPerRule = new Set<string>();
+      const traitPerks: string[] = [];
+
+      for (const pid of rule.perkIds) {
+        const pDef = manifest.items[pid];
+        if (!pDef?.name) continue;
+        const norm = normalizePerkName(pDef.name);
+        if (!norm) continue;
+        if (!seenPerRule.has(norm)) {
+          seenPerRule.add(norm);
+          const entry = wPerkCounts.get(norm) ?? { count: 0, pve: 0, pvp: 0 };
+          entry.count++;
+          if (isPve) entry.pve++;
+          if (isPvp) entry.pvp++;
+          wPerkCounts.set(norm, entry);
+        }
+        const catId = (pDef.plugCategoryIdentifier ?? '').toLowerCase();
+        if (!isSupportPlugCategory(catId)) {
+          traitPerks.push(norm);
+        }
+      }
+
+      let pairKey = '';
+      if (traitPerks.length >= 2) {
+        const a = traitPerks[0];
+        const b = traitPerks[1];
+        pairKey = a <= b ? `${a}|${b}` : `${b}|${a}`;
+      } else if (rule.perkIds.length >= 2) {
+        const pA = manifest.items[rule.perkIds[rule.perkIds.length - 2]];
+        const pB = manifest.items[rule.perkIds[rule.perkIds.length - 1]];
+        if (pA?.name && pB?.name) {
+          const a = normalizePerkName(pA.name);
+          const b = normalizePerkName(pB.name);
+          pairKey = a <= b ? `${a}|${b}` : `${b}|${a}`;
+        }
+      }
+
+      if (pairKey) {
+        const pEntry = wPairCounts.get(pairKey) ?? { count: 0, pve: 0, pvp: 0 };
+        pEntry.count++;
+        if (isPve) pEntry.pve++;
+        if (isPvp) pEntry.pvp++;
+        wPairCounts.set(pairKey, pEntry);
+      }
+    }
+
+    for (const [perk, data] of wPerkCounts.entries()) {
+      const agg = perkAgg.get(perk) ?? {
+        weapons: 0,
+        shareSum: 0,
+        totalRules: 0,
+        pveRules: 0,
+        pvpRules: 0,
+      };
+      agg.weapons++;
+      agg.shareSum += (data.count / totalW) * 100;
+      agg.totalRules += data.count;
+      agg.pveRules += data.pve;
+      agg.pvpRules += data.pvp;
+      perkAgg.set(perk, agg);
+    }
+
+    for (const [pairKey, data] of wPairCounts.entries()) {
+      const agg = pairAgg.get(pairKey) ?? {
+        weapons: 0,
+        shareSum: 0,
+        totalRules: 0,
+        pveRules: 0,
+        pvpRules: 0,
+      };
+      agg.weapons++;
+      agg.shareSum += (data.count / totalW) * 100;
+      agg.totalRules += data.count;
+      agg.pveRules += data.pve;
+      agg.pvpRules += data.pvp;
+      pairAgg.set(pairKey, agg);
+    }
+  }
+
+  const perks: Record<string, CrowdPerkStat> = {};
+  for (const [perk, agg] of perkAgg.entries()) {
+    const denom = Math.max(1, agg.totalRules);
+    perks[perk] = {
+      weapons: agg.weapons,
+      avgSharePct: Number((agg.shareSum / Math.max(1, agg.weapons)).toFixed(1)),
+      totalRules: agg.totalRules,
+      pveShare: Number((agg.pveRules / denom).toFixed(2)),
+      pvpShare: Number((agg.pvpRules / denom).toFixed(2)),
+    };
+  }
+
+  const pairs: Record<string, CrowdPairStat> = {};
+  for (const [pairKey, agg] of pairAgg.entries()) {
+    const denom = Math.max(1, agg.totalRules);
+    pairs[pairKey] = {
+      weapons: agg.weapons,
+      avgSharePct: Number((agg.shareSum / Math.max(1, agg.weapons)).toFixed(1)),
+      totalRules: agg.totalRules,
+      pveShare: Number((agg.pveRules / denom).toFixed(2)),
+      pvpShare: Number((agg.pvpRules / denom).toFixed(2)),
+    };
+  }
+
+  cachedCrowdKey = cacheKey;
+  cachedCrowdStats = {
+    sourceName: wishlist.sourceName,
+    totalRules: wishlist.totalRules,
+    weaponCount: positiveWeaponCount,
+    perks,
+    pairs,
+  };
+  return cachedCrowdStats;
+}
+
 /**
- * Matches a list of hydrated WeaponItems against the community wishlist (voltron.txt),
- * automatically resolving Enhanced perks to their base Manifest perk names and
- * falling back to matching weapon names when a tiered/reissued variant uses a sibling itemHash.
+ * Matches a list of hydrated WeaponItems against the community wishlist (choosy_voltron.txt),
+ * automatically resolving Enhanced perks to their base Manifest perk names, honoring choosy_voltron
+ * trash flags, and returning scoped global crowd statistics for all perks/pairs in the vault.
  */
 export function matchWeaponsAgainstWishlist(
   weapons: WeaponItem[],
   wishlist: WishlistBundle | null,
   manifest: ManifestBundle
-): void {
-  if (!wishlist) return;
+): CrowdWishlistStats | undefined {
+  if (!wishlist) return undefined;
 
-  // Build normalized-name fallback index once so variant/tiered hashes resolve to voltron.txt
+  const globalCrowd = getGlobalCrowdStats(wishlist, manifest);
+  const scopedPerks: Record<string, CrowdPerkStat> = {};
+  const scopedPairs: Record<string, CrowdPairStat> = {};
+
+  // Build normalized-name fallback index once so variant/tiered hashes resolve to choosy_voltron.txt
   const byExactName = new Map<string, CompactWishlistRule[]>();
   const byBaseName = new Map<string, CompactWishlistRule[]>();
   const seenRuleSigByName = new Map<string, Set<string>>();
@@ -349,20 +520,6 @@ export function matchWeaponsAgainstWishlist(
   }
 
   for (const weapon of weapons) {
-    const directRules = wishlist.byItemHash[weapon.itemHash];
-    const rules =
-      directRules && directRules.length > 0
-        ? directRules
-        : byExactName.get(weapon.name.trim().toLowerCase()) ??
-          byBaseName.get(stripVariantSuffix(weapon.name));
-
-    if (!rules || rules.length === 0) continue;
-
-    const totalWeaponRules = rules.filter((r) => !r.isTrash).length;
-    if (totalWeaponRules > 0) {
-      weapon.wishlistTotalRules = totalWeaponRules;
-    }
-
     const allHashes = new Set<string>(weapon.allPerkHashes ?? []);
     const allNames = new Set<string>(weapon.allPerkNames ?? []);
     const colHashes: Record<1 | 2 | 3 | 4 | 5, Set<string>> = {
@@ -402,13 +559,45 @@ export function matchWeaponsAgainstWishlist(
     for (const p of weapon.column3Perks) registerPerk(3, p);
     for (const p of weapon.column4Perks) registerPerk(4, p);
 
-    // Track weapon-wide perk popularity & #1 most popular trait combo across ALL voltron rules
+    if (globalCrowd) {
+      for (const pName of allNames) {
+        const stat = globalCrowd.perks[pName];
+        if (stat && !scopedPerks[pName]) {
+          scopedPerks[pName] = stat;
+        }
+      }
+      for (const p3 of weapon.column3Perks) {
+        const n3 = normalizePerkName(p3.name);
+        if (!n3) continue;
+        for (const p4 of weapon.column4Perks) {
+          const n4 = normalizePerkName(p4.name);
+          if (!n4) continue;
+          const pk = n3 <= n4 ? `${n3}|${n4}` : `${n4}|${n3}`;
+          const pStat = globalCrowd.pairs[pk];
+          if (pStat && !scopedPairs[pk]) {
+            scopedPairs[pk] = pStat;
+          }
+        }
+      }
+    }
+
+    const directRules = wishlist.byItemHash[weapon.itemHash];
+    const rules =
+      directRules && directRules.length > 0
+        ? directRules
+        : byExactName.get(weapon.name.trim().toLowerCase()) ??
+          byBaseName.get(stripVariantSuffix(weapon.name));
+
+    if (!rules || rules.length === 0) continue;
+
+    const totalWeaponRules = rules.filter((r) => !r.isTrash).length;
+    if (totalWeaponRules > 0) {
+      weapon.wishlistTotalRules = totalWeaponRules;
+    }
+
+    // Track weapon-wide perk popularity & #1 most popular trait combo across ALL choosy_voltron rules
     const globalPerkCounts = new Map<string, number>();
     const globalPairCounts = new Map<string, number>();
-    const isSupportCatId = (catId: string): boolean =>
-      /barrel|tube|scope|sight|bowstring|blade|haft|magazine|batter|arrow|guard|bolt|origins|stock|grip/i.test(
-        catId
-      );
 
     for (const rule of rules) {
       if (rule.isTrash || rule.perkIds.length === 0) continue;
@@ -425,7 +614,7 @@ export function matchWeaponsAgainstWishlist(
           globalPerkCounts.set(norm, (globalPerkCounts.get(norm) ?? 0) + 1);
         }
         const catId = (pDef.plugCategoryIdentifier ?? '').toLowerCase();
-        if (!isSupportCatId(catId)) {
+        if (!isSupportPlugCategory(catId)) {
           traitPerksInRule.push(norm);
         }
       }
@@ -471,11 +660,15 @@ export function matchWeaponsAgainstWishlist(
       pairKey: string;
       match: CommunityRollMatch;
     }> = [];
+    const wildcardTrashNotes: CompactNoteEntry[] = [];
     const seenSignature = new Set<string>();
 
     for (const rule of rules) {
       if (rule.perkIds.length === 0) {
-        if (!rule.isTrash) {
+        if (rule.isTrash) {
+          const meta = wishlist.notesTable[rule.noteIdx];
+          if (meta) wildcardTrashNotes.push(meta);
+        } else {
           const meta = wishlist.notesTable[rule.noteIdx];
           const sig = `exact::${meta?.tags.join(',')}::${meta?.notes ?? ''}`;
           if (!seenSignature.has(sig)) {
@@ -589,6 +782,23 @@ export function matchWeaponsAgainstWishlist(
       }
     }
 
+    const hasPositiveCandidate = candidateMatches.some((c) => c.match.matchType !== 'trash');
+    if (!hasPositiveCandidate && wildcardTrashNotes.length > 0) {
+      const meta = wildcardTrashNotes[0];
+      candidateMatches.push({
+        pairKey: '',
+        match: {
+          source: wishlist.sourceName,
+          matchType: 'trash',
+          tags: meta.tags,
+          notes:
+            meta.notes ||
+            'Flagged in choosy_voltron.txt — non-wishlist rolls of this weapon are marked to dismantle.',
+          matchedPerks: [],
+        },
+      });
+    }
+
     if (candidateMatches.length > 0) {
       // Merge duplicate entries sharing the same (matchType, pairKey) so multi-perk rolls never truncate other combos
       const mergedMap = new Map<string, CommunityRollMatch>();
@@ -651,4 +861,13 @@ export function matchWeaponsAgainstWishlist(
       weapon.communityMatches = enriched.slice(0, 48);
     }
   }
+
+  if (!globalCrowd) return undefined;
+  return {
+    sourceName: globalCrowd.sourceName,
+    totalRules: globalCrowd.totalRules,
+    weaponCount: globalCrowd.weaponCount,
+    perks: scopedPerks,
+    pairs: scopedPairs,
+  };
 }

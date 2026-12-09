@@ -300,6 +300,30 @@ export interface PlaySessionInfo {
   source: 'bungie_session' | 'activity_history' | 'demo';
 }
 
+export interface CrowdPerkStat {
+  weapons: number;
+  avgSharePct: number;
+  totalRules: number;
+  pveShare: number;
+  pvpShare: number;
+}
+
+export interface CrowdPairStat {
+  weapons: number;
+  avgSharePct: number;
+  totalRules: number;
+  pveShare: number;
+  pvpShare: number;
+}
+
+export interface CrowdWishlistStats {
+  sourceName: string;
+  totalRules: number;
+  weaponCount: number;
+  perks: Record<string, CrowdPerkStat>;
+  pairs: Record<string, CrowdPairStat>;
+}
+
 export interface GuardianProfile {
   displayName: string;
   membershipType: number;
@@ -307,6 +331,7 @@ export interface GuardianProfile {
   characters: CharacterSummary[];
   armor: ArmorItem[];
   weapons: WeaponItem[];
+  crowdStats?: CrowdWishlistStats;
   source: 'demo' | 'live';
   fetchedAt: string;
   lastSession?: PlaySessionInfo;

@@ -71,7 +71,7 @@ export function HelpModal({ open, onClose, onJumpToSection }: HelpModalProps) {
                 <span>Latest Drops &amp; Postmaster</span>
               </div>
               <p className="text-slate-400">
-                Appraises <strong className="text-slate-200">Postmaster</strong> and latest session drops against your Vault and the <strong className="text-slate-200">DIM Community Wishlist (voltron.txt)</strong>, highlighting PvE, PvP, and buildcraft synergy rolls.
+                Appraises <strong className="text-slate-200">Postmaster</strong> and latest session drops against your Vault and the <strong className="text-slate-200">DIM Community Wishlist (choosy_voltron.txt)</strong>, highlighting PvE, PvP, and buildcraft synergy rolls.
               </p>
             </div>
 

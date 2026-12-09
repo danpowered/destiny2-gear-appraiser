@@ -867,7 +867,7 @@ export async function fetchLiveDestinyProfile(accessToken: string): Promise<Guar
   }
 
   const wishlist = await wishlistPromise;
-  matchWeaponsAgainstWishlist(weapons, wishlist, manifest);
+  const crowdStats = matchWeaponsAgainstWishlist(weapons, wishlist, manifest);
 
   const displayName =
     chosen.bungieGlobalDisplayName ||
@@ -884,6 +884,7 @@ export async function fetchLiveDestinyProfile(accessToken: string): Promise<Guar
     characters,
     armor,
     weapons,
+    crowdStats,
     source: 'live',
     fetchedAt: new Date().toISOString(),
     lastSession,
