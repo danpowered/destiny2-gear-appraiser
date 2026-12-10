@@ -10,12 +10,12 @@ import type {
 } from '../types/destiny.ts';
 
 export const STAT_KEYS: Array<{ key: ArmorStatKey; label: string; short: string }> = [
-  { key: 'weapons', label: 'Weapons', short: 'WPN' },
   { key: 'health', label: 'Health', short: 'HLT' },
-  { key: 'class', label: 'Class', short: 'CLS' },
-  { key: 'grenade', label: 'Grenade', short: 'GRN' },
   { key: 'melee', label: 'Melee', short: 'MEL' },
+  { key: 'grenade', label: 'Grenade', short: 'GRN' },
   { key: 'super', label: 'Super', short: 'SUP' },
+  { key: 'class', label: 'Class', short: 'CLS' },
+  { key: 'weapons', label: 'Weapons', short: 'WPN' },
 ];
 
 export const DEFAULT_STAT_TARGETS: ArmorStatTarget[] = [

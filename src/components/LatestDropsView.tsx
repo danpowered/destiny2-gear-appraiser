@@ -1,9 +1,11 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import {
+  Download,
   Lock,
   Search,
   Sparkles,
   Trash2,
+  Upload,
 } from 'lucide-react';
 import type {
   EvaluatedArmor,
@@ -21,6 +23,8 @@ interface LatestDropsViewProps {
   hasSnapshotHistory?: boolean;
   snapshotBaselineAt?: string;
   vaultSource: 'demo' | 'live';
+  onExportSnapshots?: () => void;
+  onImportSnapshots?: (file: File) => Promise<{ importedCount: number }>;
   assumeMasterworked: boolean;
   onAssumeMasterworkedChange: (next: boolean) => void;
   shardOffTargetRolls: boolean;
@@ -78,6 +82,8 @@ export function LatestDropsView({
   hasSnapshotHistory = true,
   snapshotBaselineAt,
   vaultSource,
+  onExportSnapshots,
+  onImportSnapshots,
   assumeMasterworked,
   onAssumeMasterworkedChange,
   shardOffTargetRolls,
@@ -93,8 +99,29 @@ export function LatestDropsView({
 }: LatestDropsViewProps) {
   const [timeSpan, setTimeSpan] = useState<TimeSpanPreset>('session');
   const [includeLockedInventory, setIncludeLockedInventory] = useState<boolean>(false);
-  const [includePreSyncVault, setIncludePreSyncVault] = useState<boolean>(false);
+  const [includePreSyncGear, setIncludePreSyncGear] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [backupFeedback, setBackupFeedback] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !onImportSnapshots) return;
+    setBackupFeedback(null);
+    try {
+      const { importedCount } = await onImportSnapshots(file);
+      setBackupFeedback({
+        kind: 'success',
+        text: `Imported ${importedCount} item timestamps`,
+      });
+    } catch (err) {
+      setBackupFeedback({
+        kind: 'error',
+        text: err instanceof Error ? err.message : 'Unable to import snapshot backup.',
+      });
+    }
+  };
 
   const postmasterCount = useMemo(() => {
     return (
@@ -135,10 +162,13 @@ export function LatestDropsView({
     timeSpan === 'postmaster_only' ||
     (hasSnapshotHistory && Number.isFinite(baselineMs) && baselineMs <= cutoffMs);
 
-  const preSyncVaultCount = useMemo(() => {
+  const preSyncGearCount = useMemo(() => {
     const countMatching = (items: Array<{ location: string; locked: boolean; isBaseline?: boolean }>) =>
       items.filter(
-        (i) => i.location === 'Vault' && Boolean(i.isBaseline) && (includeLockedInventory || !i.locked)
+        (i) =>
+          (i.location === 'Vault' || i.location === 'Inventory') &&
+          Boolean(i.isBaseline) &&
+          (includeLockedInventory || !i.locked)
       ).length;
     return countMatching(evaluatedArmor) + countMatching(evaluatedWeapons);
   }, [evaluatedArmor, evaluatedWeapons, includeLockedInventory]);
@@ -162,14 +192,12 @@ export function LatestDropsView({
       return Number.isFinite(ts) && ts >= cutoffMs;
     }
 
-    // Pre-sync items lack Bungie acquisition timestamps:
-    // Character Inventory items are un-vaulted drops right on the Guardian, so always include them
-    if (item.isBaseline && item.location === 'Inventory') {
-      return true;
-    }
-
-    // Optionally surface pre-sync Vault items (sorted newest-first by Bungie instanceId)
-    if (includePreSyncVault && item.isBaseline && item.location === 'Vault') {
+    // Pre-sync items lack Bungie acquisition timestamps: only surface when explicitly toggled
+    if (
+      includePreSyncGear &&
+      item.isBaseline &&
+      (item.location === 'Vault' || item.location === 'Inventory')
+    ) {
       return true;
     }
 
@@ -194,7 +222,7 @@ export function LatestDropsView({
         if (locDiff !== 0) return locDiff;
         return compareRecency(a, b);
       });
-  }, [evaluatedWeapons, cutoffMs, timeSpan, includeLockedInventory, includePreSyncVault, searchQuery]);
+  }, [evaluatedWeapons, cutoffMs, timeSpan, includeLockedInventory, includePreSyncGear, searchQuery]);
 
   const scopedArmor = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -212,7 +240,7 @@ export function LatestDropsView({
         if (locDiff !== 0) return locDiff;
         return compareRecency(a, b);
       });
-  }, [evaluatedArmor, cutoffMs, timeSpan, includeLockedInventory, includePreSyncVault, searchQuery]);
+  }, [evaluatedArmor, cutoffMs, timeSpan, includeLockedInventory, includePreSyncGear, searchQuery]);
 
   const activeWindowSummary = useMemo(() => {
     if (timeSpan === 'postmaster_only') {
@@ -338,33 +366,92 @@ export function LatestDropsView({
         <div className="pt-2 border-t border-white/[0.06] flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sky-300 font-medium">{activeWindowSummary}</span>
-            {vaultSource === 'live' && timeSpan !== 'postmaster_only' && !snapshotCoversWindow && (
-              <span className="text-amber-300/90">
+            {vaultSource === 'live' && timeSpan !== 'postmaster_only' && (
+              <span className={snapshotCoversWindow ? 'text-slate-400' : 'text-amber-300/90'}>
                 · Drop tracking started{' '}
                 {Number.isFinite(baselineMs) && snapshotBaselineAt
                   ? formatRelativeTime(snapshotBaselineAt)
-                  : 'this sync'}{' '}
-                (Bungie API does not expose acquisition dates for older Vault gear). Showing Postmaster &amp; Character Inventory.
+                  : 'this sync'}
+                {!snapshotCoversWindow &&
+                  ' (older Inventory & Vault items pre-date tracking; only Postmaster & newly dropped gear show by default)'}
+                {' · Saved in this browser'}
+              </span>
+            )}
+            {backupFeedback && (
+              <span
+                className={
+                  backupFeedback.kind === 'error' ? 'text-rose-300' : 'text-emerald-300'
+                }
+              >
+                · {backupFeedback.text}
               </span>
             )}
           </div>
-          {vaultSource === 'live' && timeSpan !== 'postmaster_only' && !snapshotCoversWindow && preSyncVaultCount > 0 && (
-            <button
-              type="button"
-              aria-pressed={includePreSyncVault}
-              onClick={() => setIncludePreSyncVault((v) => !v)}
-              title="Include pre-sync Vault items sorted newest-first by Bungie item ID"
-              className={`px-2 py-0.5 rounded border text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                includePreSyncVault
-                  ? 'bg-amber-500/20 border-amber-400/50 text-amber-200'
-                  : 'bg-[#0B0E14] border-white/15 text-slate-300 hover:text-white hover:border-white/30'
-              }`}
-            >
-              {includePreSyncVault
-                ? `Hiding pre-sync Vault`
-                : `Include ${includeLockedInventory ? '' : 'unlocked '}Vault (${preSyncVaultCount})`}
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {onExportSnapshots && onImportSnapshots && (
+              <>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".json,application/json"
+                  onChange={handleFileChange}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  disabled={vaultSource !== 'live'}
+                  onClick={() => {
+                    setBackupFeedback(null);
+                    onExportSnapshots();
+                    setBackupFeedback({ kind: 'success', text: 'Backup downloaded' });
+                  }}
+                  title={
+                    vaultSource === 'live'
+                      ? 'Download a JSON backup of your drop timestamps to keep or move to another browser'
+                      : 'Switch to Live (Connect Bungie.net) to export your drop history'
+                  }
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-white/10 bg-[#0B0E14] text-slate-300 hover:text-white hover:border-white/25 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:text-slate-300 disabled:hover:border-white/10"
+                >
+                  <Download className="w-3 h-3" />
+                  <span>Export history</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={vaultSource !== 'live'}
+                  onClick={() => fileInputRef.current?.click()}
+                  title={
+                    vaultSource === 'live'
+                      ? 'Restore or merge drop timestamps from a previously exported JSON backup'
+                      : 'Switch to Live (Connect Bungie.net) to import drop history'
+                  }
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-white/10 bg-[#0B0E14] text-slate-300 hover:text-white hover:border-white/25 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:text-slate-300 disabled:hover:border-white/10"
+                >
+                  <Upload className="w-3 h-3" />
+                  <span>Import</span>
+                </button>
+              </>
+            )}
+            {vaultSource === 'live' &&
+              timeSpan !== 'postmaster_only' &&
+              !snapshotCoversWindow &&
+              preSyncGearCount > 0 && (
+                <button
+                  type="button"
+                  aria-pressed={includePreSyncGear}
+                  onClick={() => setIncludePreSyncGear((v) => !v)}
+                  title="Include pre-sync Inventory & Vault items sorted newest-first by Bungie item ID"
+                  className={`px-2 py-0.5 rounded border text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    includePreSyncGear
+                      ? 'bg-amber-500/20 border-amber-400/50 text-amber-200'
+                      : 'bg-[#0B0E14] border-white/15 text-slate-300 hover:text-white hover:border-white/30'
+                  }`}
+                >
+                  {includePreSyncGear
+                    ? 'Hiding pre-sync Gear'
+                    : `Include ${includeLockedInventory ? '' : 'unlocked '}pre-sync Gear (${preSyncGearCount})`}
+                </button>
+              )}
+          </div>
         </div>
       </div>
 

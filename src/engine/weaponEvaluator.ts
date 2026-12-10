@@ -1754,7 +1754,7 @@ export function evaluateWeaponVault(
                 ? 'Keep (Community God Roll)'
                 : analysis.communityPvp && !analysis.communityPve
                   ? 'PvP Roll'
-                  : 'Keep (God Roll / Synergy)',
+                  : 'Keep (Strong Synergy)',
               verdictCategory: 'keep',
               duplicateGroupSize: 1,
               bestComboLabel: comboText || undefined,
@@ -1772,7 +1772,7 @@ export function evaluateWeaponVault(
             entry,
             evaluated: {
               ...weapon,
-              verdict: 'Keep (God Roll / Synergy)',
+              verdict: 'Keep (Strong Synergy)',
               verdictCategory: 'keep',
               duplicateGroupSize: 1,
               bestComboLabel: analysis.bestPveLabel,
@@ -1787,7 +1787,7 @@ export function evaluateWeaponVault(
             entry,
             evaluated: {
               ...weapon,
-              verdict: 'Keep (God Roll / Synergy)',
+              verdict: 'Keep (Strong Synergy)',
               verdictCategory: 'keep',
               duplicateGroupSize: 1,
               bestComboLabel: analysis.bestPveLabel,
@@ -1893,7 +1893,7 @@ export function evaluateWeaponVault(
                 ? 'Keep (Community God Roll)'
                 : analysis.communityPvp && !analysis.communityPve
                   ? 'PvP Roll'
-                  : 'Keep (God Roll / Synergy)',
+                  : 'Keep (Strong Synergy)',
               verdictCategory: 'keep',
               duplicateGroupSize: groupSize,
               bestComboLabel: comboText || undefined,
@@ -1911,7 +1911,7 @@ export function evaluateWeaponVault(
             entry,
             evaluated: {
               ...weapon,
-              verdict: 'Keep (God Roll / Synergy)',
+              verdict: 'Keep (Strong Synergy)',
               verdictCategory: 'keep',
               duplicateGroupSize: groupSize,
               bestComboLabel: analysis.bestPveLabel,
@@ -1926,7 +1926,7 @@ export function evaluateWeaponVault(
             entry,
             evaluated: {
               ...weapon,
-              verdict: 'Keep (God Roll / Synergy)',
+              verdict: 'Keep (Strong Synergy)',
               verdictCategory: 'keep',
               duplicateGroupSize: groupSize,
               bestComboLabel: analysis.bestPveLabel,
@@ -2006,7 +2006,7 @@ export function evaluateWeaponVault(
             ...weapon,
             verdict: analysis.hasStrongCommunityGodRoll
               ? 'Keep (Community God Roll)'
-              : 'Keep (God Roll / Synergy)',
+              : 'Keep (Strong Synergy)',
             verdictCategory: 'keep',
             duplicateGroupSize: groupSize,
             bestComboLabel: analysis.bestPveLabel,

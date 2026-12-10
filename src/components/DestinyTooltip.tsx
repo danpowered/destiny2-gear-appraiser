@@ -85,12 +85,12 @@ interface DestinyTooltipProps {
 }
 
 const STAT_ORDER: Array<{ key: keyof Omit<ArmorStats, 'total'>; label: string }> = [
-  { key: 'weapons', label: 'Weapons' },
   { key: 'health', label: 'Health' },
-  { key: 'class', label: 'Class' },
-  { key: 'grenade', label: 'Grenade' },
   { key: 'melee', label: 'Melee' },
+  { key: 'grenade', label: 'Grenade' },
   { key: 'super', label: 'Super' },
+  { key: 'class', label: 'Class' },
+  { key: 'weapons', label: 'Weapons' },
 ];
 
 function TooltipRarityHeader({
@@ -669,7 +669,8 @@ function WeaponTooltipCard({
     }
   }
 
-  const topCombos = item.selectableCombos ?? [];
+  const allCombos = item.selectableCombos ?? [];
+  const topCombos = allCombos.slice(0, 4);
 
   return (
     <div className="w-[368px] sm:w-[440px] bg-[#10141E]/98 border border-white/20 rounded-md shadow-2xl overflow-hidden text-left">
@@ -760,9 +761,11 @@ function WeaponTooltipCard({
       <div className="px-3.5 py-2.5 bg-[#0F1420] border-t border-white/[0.08] space-y-2">
         <div className="flex items-center justify-between text-[11px] font-medium text-slate-300">
           <span>
-            {topCombos.length > 0
-              ? `Perk Combinations (${topCombos.length})`
-              : 'Current Roll'}
+            {allCombos.length > 4
+              ? `Top 4 Perk Combinations (of ${allCombos.length})`
+              : topCombos.length > 0
+                ? `Perk Combinations (${topCombos.length})`
+                : 'Current Roll'}
           </span>
           <div className="flex items-center gap-2 font-mono tabular-nums">
             {item.bestGrade && (

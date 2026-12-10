@@ -1,0 +1,105 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Authenticated user root document anchoring private Destiny 2 snapshot ownership.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the account owner."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the account record was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last account update."
+        }
+      },
+      "required": ["uid", "createdAt", "updatedAt"]
+    },
+    "VaultSnapshot": {
+      "title": "VaultSnapshot",
+      "description": "Persisted first-seen timestamps and baseline flags for a Guardian membershipId across deployments.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID that owns this Bungie snapshot."
+        },
+        "membershipId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Bungie Destiny 2 membership ID."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Bungie Global Display Name for quick identification."
+        },
+        "baselineAt": {
+          "type": "string",
+          "format": "date-time",
+          "minLength": 10,
+          "maxLength": 40,
+          "description": "ISO-8601 timestamp when snapshot tracking began for this account."
+        },
+        "itemCount": {
+          "type": "integer",
+          "description": "Number of tracked item instance IDs stored in the items map."
+        },
+        "items": {
+          "type": "object",
+          "description": "Map of Destiny itemInstanceId strings to { firstSeenAt: ISO string, isBaseline: boolean }."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the snapshot document was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the snapshot document was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "membershipId",
+        "displayName",
+        "baselineAt",
+        "itemCount",
+        "items",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserAccount"
+      },
+      "description": "Per-user root record owning nested Destiny 2 vault snapshot documents."
+    },
+    "/users/{userId}/snapshots/{membershipId}": {
+      "schema": {
+        "$ref": "#/entities/VaultSnapshot"
+      },
+      "description": "Persistent Destiny 2 item acquisition timestamps keyed by Bungie membershipId."
+    }
+  }
+}

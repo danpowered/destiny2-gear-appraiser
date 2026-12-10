@@ -228,7 +228,7 @@ export interface EvaluatedArmor extends ArmorItem {
 
 export type WeaponVerdict =
   | 'Keep (Community God Roll)'
-  | 'Keep (God Roll / Synergy)'
+  | 'Keep (Strong Synergy)'
   | 'Keep (Multi-Perk Compression)'
   | 'Keep (Fixed Roll)'
   | 'PvP Roll'
