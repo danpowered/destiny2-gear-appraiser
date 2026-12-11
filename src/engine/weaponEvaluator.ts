@@ -1357,6 +1357,9 @@ function analyzeWeaponPerks(
   for (const rt of roleTags) {
     if (!finalRoleTags.includes(rt)) finalRoleTags.push(rt);
   }
+  if (weapon.crafted && !finalRoleTags.includes('Crafted')) {
+    finalRoleTags.push('Crafted');
+  }
   if (finalMultiPerkCompression && !finalRoleTags.includes(`Tier ${weapon.weaponTier} Multi-Perk`)) {
     finalRoleTags.push(`Tier ${weapon.weaponTier} Multi-Perk`);
   }

@@ -20,7 +20,7 @@ import type {
   WeaponPerkColumn,
 } from '../types/destiny.ts';
 import type { TileEntry } from './DestinyItemTile.tsx';
-import { getTierDiamondColor } from './ItemVisual.tsx';
+import { CraftedGlyph, getTierDiamondColor } from './ItemVisual.tsx';
 
 function formatLocationLabel(
   location: 'Postmaster' | 'Inventory' | 'Vault' | 'Equipped',
@@ -684,7 +684,7 @@ function WeaponTooltipCard({
       {/* Destiny 2 Weapon Rarity Header */}
       <TooltipRarityHeader
         name={item.name}
-        subtitle={`${isExotic ? 'Exotic · ' : ''}${item.damageType} ${item.weaponType} · ${item.ammoType}`}
+        subtitle={`${isExotic ? 'Exotic · ' : ''}${item.crafted ? 'Crafted · ' : ''}${item.damageType} ${item.weaponType} · ${item.ammoType}`}
         power={item.power}
         tier={isExotic ? 0 : item.weaponTier}
         headerBg={headerBg}
@@ -703,7 +703,10 @@ function WeaponTooltipCard({
           {item.crafted && (
             <>
               <span className="text-slate-600">·</span>
-              <span className="text-amber-300">Crafted</span>
+              <span className="inline-flex items-center gap-1 font-semibold text-[#FF8566]">
+                <CraftedGlyph className="w-3.5 h-3.5 shrink-0" />
+                <span>Crafted</span>
+              </span>
             </>
           )}
           {!item.crafted && item.enhanced && (

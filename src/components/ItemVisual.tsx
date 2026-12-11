@@ -13,8 +13,30 @@ interface ItemVisualProps {
   power?: number;
   tier: number;
   masterworked?: boolean;
+  crafted?: boolean;
   isLegacy?: boolean;
   size?: 'sm' | 'md' | 'lg';
+}
+
+export function CraftedGlyph({ className = 'w-3 h-3' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className={className}
+      fill="none"
+      aria-hidden="true"
+    >
+      {/* Destiny 2 Shaped / Crafted Relic emblem */}
+      <path
+        d="M4 5.5h16l-2.4 5.2L12 19.5 6.4 10.7 4 5.5Z"
+        fill="#E85A3C"
+        stroke="#FFB09B"
+        strokeWidth="1.2"
+        strokeLinejoin="round"
+      />
+      <polygon points="12,7.8 14.8,10.8 12,14.4 9.2,10.8" fill="#1C0A07" />
+    </svg>
+  );
 }
 
 function DestinyElementGlyph({ type }: { type?: WeaponItem['damageType'] }) {
@@ -170,6 +192,7 @@ export function ItemVisual({
   power,
   tier,
   masterworked,
+  crafted,
   isLegacy,
   size = 'lg',
 }: ItemVisualProps) {
@@ -275,6 +298,21 @@ export function ItemVisual({
       {kind === 'weapon' && damageType && (
         <div className="absolute top-[25px] right-[5px] z-[2] pointer-events-none">
           <DestinyElementGlyph type={damageType} />
+        </div>
+      )}
+
+      {/* Bottom-Left (next to diamond strip): Crafted / Shaped Weapon Badge */}
+      {kind === 'weapon' && crafted && (
+        <div
+          title="Crafted Weapon"
+          aria-label="Crafted Weapon"
+          className={`absolute z-[2] inline-flex items-center justify-center rounded-[2px] bg-[#1A0B08]/90 border border-[#EA5B3E]/85 shadow-[0_1px_3px_rgba(0,0,0,0.95)] pointer-events-none ${
+            size === 'lg'
+              ? 'bottom-[4px] left-[27px] w-[18px] h-[18px]'
+              : 'bottom-[2px] left-[2px] w-[14px] h-[14px]'
+          }`}
+        >
+          <CraftedGlyph className={size === 'lg' ? 'w-3.5 h-3.5' : 'w-2.5 h-2.5'} />
         </div>
       )}
     </div>

@@ -43,7 +43,7 @@ export function DestinyItemTile({
       tabIndex={0}
       role="checkbox"
       aria-checked={isSelected}
-      aria-label={`${item.name} (${item.verdict}) — middle-click for light.gg`}
+      aria-label={`${item.name}${entry.kind === 'weapon' && entry.item.crafted ? ', Crafted' : ''} (${item.verdict}) — middle-click for light.gg`}
       onMouseEnter={(e) => onHoverStart(entry, e.currentTarget.getBoundingClientRect())}
       onMouseLeave={onHoverEnd}
       onFocus={(e) => onHoverStart(entry, e.currentTarget.getBoundingClientRect())}
@@ -92,6 +92,7 @@ export function DestinyItemTile({
           power={item.power}
           tier={tier}
           masterworked={item.masterworked}
+          crafted={entry.kind === 'weapon' ? entry.item.crafted : false}
           isLegacy={isLegacy}
           size="lg"
         />
