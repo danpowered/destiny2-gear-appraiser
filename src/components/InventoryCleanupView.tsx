@@ -56,6 +56,7 @@ interface InventoryCleanupViewProps {
   onWeaponOptionsChange: (next: WeaponCleanupOptions) => void;
   loadingProfile: boolean;
   busyLockIds: Set<string>;
+  retainedLockedIds?: Set<string>;
   batchBusy: boolean;
   onToggleLock: (instanceId: string, nextLocked: boolean) => void;
   onBatchLock: (items: Array<{ instanceId: string; nextLocked: boolean }>) => Promise<void>;
@@ -89,6 +90,7 @@ export function InventoryCleanupView({
   onWeaponOptionsChange,
   loadingProfile,
   busyLockIds,
+  retainedLockedIds,
   batchBusy,
   onToggleLock,
   onBatchLock,
@@ -948,6 +950,7 @@ export function InventoryCleanupView({
           allWeapons={evaluatedWeapons}
           allArmor={evaluatedArmor}
           busyLockIds={busyLockIds}
+          retainedLockedIds={retainedLockedIds}
           onToggleLock={onToggleLock}
           onBatchLock={onBatchLock}
           batchBusy={batchBusy}

@@ -34,10 +34,13 @@ interface LatestDropsViewProps {
   keepSetsPanel?: ReactNode;
   loadingProfile: boolean;
   busyLockIds: Set<string>;
+  retainedLockedIds?: Set<string>;
   batchBusy: boolean;
   onToggleLock: (instanceId: string, nextLocked: boolean) => void;
   onBatchLock: (items: Array<{ instanceId: string; nextLocked: boolean }>) => Promise<void>;
 }
+
+const EMPTY_ID_SET = new Set<string>();
 
 const LOCATION_RANK: Record<string, number> = {
   Postmaster: 0,
@@ -93,6 +96,7 @@ export function LatestDropsView({
   keepSetsPanel,
   loadingProfile,
   busyLockIds,
+  retainedLockedIds = EMPTY_ID_SET,
   batchBusy,
   onToggleLock,
   onBatchLock,
@@ -126,13 +130,17 @@ export function LatestDropsView({
   const postmasterCount = useMemo(() => {
     return (
       evaluatedArmor.filter(
-        (a) => a.location === 'Postmaster' && (includeLockedInventory || !a.locked)
+        (a) =>
+          a.location === 'Postmaster' &&
+          (includeLockedInventory || !a.locked || retainedLockedIds.has(a.instanceId))
       ).length +
       evaluatedWeapons.filter(
-        (w) => w.location === 'Postmaster' && (includeLockedInventory || !w.locked)
+        (w) =>
+          w.location === 'Postmaster' &&
+          (includeLockedInventory || !w.locked || retainedLockedIds.has(w.instanceId))
       ).length
     );
-  }, [evaluatedArmor, evaluatedWeapons, includeLockedInventory]);
+  }, [evaluatedArmor, evaluatedWeapons, includeLockedInventory, retainedLockedIds]);
 
   const cutoffMs = useMemo(() => {
     const now = Date.now();
@@ -163,24 +171,29 @@ export function LatestDropsView({
     (hasSnapshotHistory && Number.isFinite(baselineMs) && baselineMs <= cutoffMs);
 
   const preSyncGearCount = useMemo(() => {
-    const countMatching = (items: Array<{ location: string; locked: boolean; isBaseline?: boolean }>) =>
+    const countMatching = (
+      items: Array<{ instanceId: string; location: string; locked: boolean; isBaseline?: boolean }>
+    ) =>
       items.filter(
         (i) =>
           (i.location === 'Vault' || i.location === 'Inventory') &&
           Boolean(i.isBaseline) &&
-          (includeLockedInventory || !i.locked)
+          (includeLockedInventory || !i.locked || retainedLockedIds.has(i.instanceId))
       ).length;
     return countMatching(evaluatedArmor) + countMatching(evaluatedWeapons);
-  }, [evaluatedArmor, evaluatedWeapons, includeLockedInventory]);
+  }, [evaluatedArmor, evaluatedWeapons, includeLockedInventory, retainedLockedIds]);
 
   const matchesLatestWindow = (item: {
+    instanceId: string;
     location: string;
     locked: boolean;
     lootedAt?: string;
     isBaseline?: boolean;
   }) => {
-    // Hide locked (already managed) items by default so players only appraise undecided drops
-    if (!includeLockedInventory && item.locked) return false;
+    // Hide already-locked items by default, but keep items locked in this session visible until refresh
+    if (!includeLockedInventory && item.locked && !retainedLockedIds.has(item.instanceId)) {
+      return false;
+    }
 
     // Postmaster items are ALWAYS "latest" as they haven't been decided on
     if (item.location === 'Postmaster') return true;
@@ -222,7 +235,7 @@ export function LatestDropsView({
         if (locDiff !== 0) return locDiff;
         return compareRecency(a, b);
       });
-  }, [evaluatedWeapons, cutoffMs, timeSpan, includeLockedInventory, includePreSyncGear, searchQuery]);
+  }, [evaluatedWeapons, cutoffMs, timeSpan, includeLockedInventory, includePreSyncGear, searchQuery, retainedLockedIds]);
 
   const scopedArmor = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -240,7 +253,7 @@ export function LatestDropsView({
         if (locDiff !== 0) return locDiff;
         return compareRecency(a, b);
       });
-  }, [evaluatedArmor, cutoffMs, timeSpan, includeLockedInventory, includePreSyncGear, searchQuery]);
+  }, [evaluatedArmor, cutoffMs, timeSpan, includeLockedInventory, includePreSyncGear, searchQuery, retainedLockedIds]);
 
   const activeWindowSummary = useMemo(() => {
     if (timeSpan === 'postmaster_only') {
@@ -338,7 +351,7 @@ export function LatestDropsView({
               type="button"
               aria-pressed={includeLockedInventory}
               onClick={() => setIncludeLockedInventory((v) => !v)}
-              title="Include already-locked items from your inventory, Postmaster, and recent drops (unchecked by default so only undecided drops appear)"
+              title="Include already-locked items from your inventory, Postmaster, and recent drops (items locked in this view stay dimmed until refresh)"
               className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 includeLockedInventory
                   ? 'bg-sky-500/15 border-sky-400/50 text-sky-200'
@@ -476,6 +489,7 @@ export function LatestDropsView({
           allWeapons={evaluatedWeapons}
           allArmor={evaluatedArmor}
           busyLockIds={busyLockIds}
+          retainedLockedIds={retainedLockedIds}
           onToggleLock={onToggleLock}
           onBatchLock={onBatchLock}
           batchBusy={batchBusy}

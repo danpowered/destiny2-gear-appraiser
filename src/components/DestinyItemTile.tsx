@@ -77,7 +77,7 @@ export function DestinyItemTile({
         }}
         className={`block ${
           item.locked && !isSelected
-            ? 'opacity-50 saturate-75 group-hover:opacity-90 group-hover:saturate-100 transition-all'
+            ? 'opacity-45 saturate-50 group-hover:opacity-75 group-hover:saturate-75 transition-all'
             : 'transition-all'
         }`}
       >

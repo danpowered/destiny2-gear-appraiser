@@ -40,6 +40,7 @@ interface GearDecisionBoardProps {
   allWeapons: EvaluatedWeapon[];
   allArmor: EvaluatedArmor[];
   busyLockIds: Set<string>;
+  retainedLockedIds?: Set<string>;
   onToggleLock: (instanceId: string, nextLocked: boolean) => void;
   onBatchLock?: (items: Array<{ instanceId: string; nextLocked: boolean }>) => Promise<void>;
   batchBusy?: boolean;
@@ -48,6 +49,8 @@ interface GearDecisionBoardProps {
   emptyWeaponsMessage?: string;
   emptyArmorMessage?: string;
 }
+
+const EMPTY_ID_SET = new Set<string>();
 
 interface ActiveTooltipState {
   entry: TileEntry;
@@ -203,6 +206,7 @@ export function GearDecisionBoard({
   allWeapons,
   allArmor,
   busyLockIds,
+  retainedLockedIds = EMPTY_ID_SET,
   onToggleLock,
   onBatchLock,
   batchBusy = false,
@@ -289,7 +293,7 @@ export function GearDecisionBoard({
       if (weaponAmmoFilter !== 'All' && w.ammoType !== weaponAmmoFilter) return false;
       if (weaponElementFilter !== 'All' && w.damageType !== weaponElementFilter) return false;
       if (weaponTypeFilter !== 'All' && w.weaponType !== weaponTypeFilter) return false;
-      if (weaponUnlockedOnly && w.locked) return false;
+      if (weaponUnlockedOnly && w.locked && !retainedLockedIds.has(w.instanceId)) return false;
       if (weaponDupesOnly && w.duplicateGroupSize <= 1) return false;
       return true;
     });
@@ -302,13 +306,14 @@ export function GearDecisionBoard({
     weaponUnlockedOnly,
     weaponDupesOnly,
     weaponSort,
+    retainedLockedIds,
   ]);
 
   const visibleArmor = useMemo(() => {
     const filtered = armor.filter((a) => {
       if (armorSlotFilter !== 'All' && a.slot !== armorSlotFilter) return false;
       if (armorClassFilter !== 'All' && a.guardianClass !== armorClassFilter) return false;
-      if (armorUnlockedOnly && a.locked) return false;
+      if (armorUnlockedOnly && a.locked && !retainedLockedIds.has(a.instanceId)) return false;
       if (armorTierFilter === 'T5' && a.armorTier < 5) return false;
       if (armorTierFilter === 'T4+' && a.armorTier < 4) return false;
       if (armorTierFilter === 'T3+' && a.armorTier < 3) return false;
@@ -323,6 +328,7 @@ export function GearDecisionBoard({
     armorTierFilter,
     armorUnlockedOnly,
     armorSort,
+    retainedLockedIds,
   ]);
 
   const clearHoverTimer = () => {

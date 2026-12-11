@@ -197,6 +197,7 @@ export default function App() {
 
   // Lock & Bulk operation state
   const [busyLockIds, setBusyLockIds] = useState<Set<string>>(new Set());
+  const [retainedLockedIds, setRetainedLockedIds] = useState<Set<string>>(new Set());
   const [batchBusy, setBatchBusy] = useState(false);
   const [bulkProgress, setBulkProgress] = useState<{ done: number; total: number } | null>(null);
   const [showHelp, setShowHelp] = useState(false);
@@ -265,6 +266,7 @@ export default function App() {
       const rawProfile = (await res.json()) as GuardianProfile;
       const profile = await reconcileClientSnapshots(rawProfile);
       setLiveProfile(profile);
+      setRetainedLockedIds(new Set());
       setVaultSource('live');
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Unable to sync Destiny 2 profile.');
@@ -409,6 +411,7 @@ export default function App() {
       });
     } finally {
       setLiveProfile(null);
+      setRetainedLockedIds(new Set());
       setVaultSource('demo');
       fetchSession();
     }
@@ -476,6 +479,21 @@ export default function App() {
     return { postmaster, recent };
   }, [latestEvaluatedArmor, latestEvaluatedWeapons, activeProfile.lastSession?.startedAt]);
 
+  const updateRetainedLocks = useCallback((entries: Array<{ instanceId: string; nextLocked: boolean }>) => {
+    if (entries.length === 0) return;
+    setRetainedLockedIds((prev) => {
+      const next = new Set(prev);
+      for (const { instanceId, nextLocked } of entries) {
+        if (nextLocked) {
+          next.add(instanceId);
+        } else {
+          next.delete(instanceId);
+        }
+      }
+      return next;
+    });
+  }, []);
+
   // Single item lock/unlock
   const handleToggleLock = async (instanceId: string, nextLocked: boolean) => {
     if (vaultSource === 'demo') {
@@ -484,6 +502,7 @@ export default function App() {
         armor: prev.armor.map((a) => (a.instanceId === instanceId ? { ...a, locked: nextLocked } : a)),
         weapons: prev.weapons.map((w) => (w.instanceId === instanceId ? { ...w, locked: nextLocked } : w)),
       }));
+      updateRetainedLocks([{ instanceId, nextLocked }]);
       return;
     }
 
@@ -522,6 +541,7 @@ export default function App() {
             }
           : prev
       );
+      updateRetainedLocks([{ instanceId, nextLocked }]);
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Failed to toggle lock state.');
     } finally {
@@ -548,6 +568,7 @@ export default function App() {
           desired.has(w.instanceId) ? { ...w, locked: desired.get(w.instanceId)! } : w
         ),
       }));
+      updateRetainedLocks(items);
       return;
     }
 
@@ -599,6 +620,9 @@ export default function App() {
               ),
             }
           : prev
+      );
+      updateRetainedLocks(
+        Array.from(updated.entries(), ([instanceId, nextLocked]) => ({ instanceId, nextLocked }))
       );
     }
 
@@ -1029,6 +1053,7 @@ export default function App() {
               keepSetsPanel={keepSetsPanel}
               loadingProfile={loadingProfile}
               busyLockIds={busyLockIds}
+              retainedLockedIds={retainedLockedIds}
               batchBusy={batchBusy}
               onToggleLock={handleToggleLock}
               onBatchLock={handleBatchLock}
@@ -1050,6 +1075,7 @@ export default function App() {
               onWeaponOptionsChange={setWeaponCleanupOptions}
               loadingProfile={loadingProfile}
               busyLockIds={busyLockIds}
+              retainedLockedIds={retainedLockedIds}
               batchBusy={batchBusy}
               onToggleLock={handleToggleLock}
               onBatchLock={handleBatchLock}
